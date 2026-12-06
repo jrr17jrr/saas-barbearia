@@ -1,8 +1,8 @@
 # Pendências de produção — BarberSaaS
 
-Somente ações que **não puderam ser executadas** na sessão de 2026-11-03, por falta de credenciais
-(não havia token do Supabase CLI, login da Vercel nem a extensão do Chrome conectada).
-Todo o código, as migrations e as funções já estão na `main`.
+Atualizado em 2026-12-06. Somente ações que **não puderam ser executadas** pelo assistente, por
+falta de acesso ao banco de produção (sem token do Supabase CLI, sem login da Vercel e sem a
+extensão do Chrome conectada). Todo o código e as migrations estão na `main`.
 
 Para conferir o estado a qualquer momento (somente leitura, não grava nada):
 
@@ -10,85 +10,73 @@ Para conferir o estado a qualquer momento (somente leitura, não grava nada):
 npm run smoke
 ```
 
-Hoje o resultado é `0/16`. Depois de concluir os itens 1 a 4, o esperado é `16/16`.
+Em 2026-12-06 o resultado é `16/17`: a única falha é o item 1 abaixo. Depois dele, `17/17`.
+
+> Itens antigos já concluídos (confirmados pelo smoke): SQL de emergência de RLS e `db push`
+> das migrations 02–06. O arquivo `supabase/manual/00_emergencia_rls.sql` ficou só como histórico.
 
 ---
 
-## 0. (URGENTE, só se o item 1 não puder ser feito agora) Fechar brechas de RLS
+## 1. (URGENTE) Aplicar a migration 07 — enums legados → text
 
 ### Nome
-Fechar as tabelas expostas no banco real.
+`supabase/migrations/20261206000100_enum_to_text_compat.sql`
 
 ### Motivo
-Confirmado em 2026-11-03 pela API pública: `platform_admins`, `professionals`, `professional_services`,
-`professional_hours`, `special_days`, `booking_rate_events` e `audit_log` estão **sem RLS** e o papel
-anônimo consegue **inserir** nelas. Além disso, `barbershops` expõe `owner_email`/`admin_notes`, e a
-policy legada de `profiles` permite que qualquer usuário logado se marque como admin. O item 1 corrige
-tudo isso definitivamente. Este script é um curativo para usar caso o item 1 vá demorar.
+O banco real tem colunas criadas antes do repositório com tipos **ENUM**
+(`barbershops.status` = `barbershop_status`, `barbershops.plan` = `plan_code`,
+`barbershop_members.role` = `member_role`), enquanto todas as funções esperam `text`.
+Confirmado em 2026-12-06 pela API pública:
 
-### Comando
-Abrir o arquivo `supabase/manual/00_emergencia_rls.sql`, copiar todo o conteúdo e executar.
-
-### Onde
-Supabase Dashboard → projeto BarberSaaS → **SQL Editor** → New query → colar → **Run**.
-
-### Resultado esperado
-`Success. No rows returned`.
-
-### Verificação
-```sql
-select tablename, rowsecurity from pg_tables where schemaname = 'public' order by 1;
 ```
-Todas as linhas devem aparecer com `rowsecurity = true`.
+get_public_shop('barbearia-vision') → {"available": false,
+  "reason": "function private.plan_has(public.plan_code, unknown) does not exist"}
+```
 
----
+Consequências enquanto não for aplicada:
+- **site público e chatbot de TODAS as barbearias fora do ar**;
+- `my_context` / `shop_context` → HTTP 404 (42883) para usuários logados; painel não abre;
+- `admin_list_barbershops` / `admin_shop_members` → HTTP 400 (42804);
+- `admin_create_barbershop` / `admin_update_barbershop` falham ao gravar plano/status.
 
-## 1. Aplicar as migrations 02–06
+A migration converte essas colunas para `text` com os mesmos CHECKs de uma instalação nova
+(valores preservados, nenhuma linha apagada), recria policies/índices que citavam os enums,
+remove sobrecargas improvisadas (ex.: `plan_has(plan_code, text)`), recria na forma canônica as
+RPCs corrigidas manualmente no painel (`my_context`, `admin_list_barbershops`) e também
+`shop_context`, `admin_shop_members` e `get_public_shop`, refaz os grants e recarrega o PostgREST.
+É idempotente e roda numa transação: se algo inesperado existir (ex.: uma VIEW dependente das
+colunas), ela para com mensagem clara e **não altera nada**.
 
-### Nome
-`db push` das migrations de segurança, agendamento, admin, notificações, Storage, Vault e Cron.
-
-### Motivo
-Sem token do Supabase CLI nesta sessão. Hoje o banco real só tem a 01 (aplicada antes, numa versão
-compatível com o cargo legado `barber`). Enquanto isso não for feito, o **painel e o site novos
-publicados na Vercel mostram “O sistema está sendo atualizado”**, porque as RPCs ainda não existem.
-
-### Comando
+### Comando (opção A — recomendada, registra no histórico de migrations)
 ```powershell
 npx supabase login
 npx supabase link --project-ref idtvkslyyexwbqcgrozh
-npx supabase migration list
 npx supabase db push
 ```
 
-Se o `migration list` mostrar uma versão **remota** que não existe em `supabase/migrations/`
-(a 01 “compatível” pode ter sido registrada com outro número), marque-a como revertida e rode o push
-de novo. Isso não apaga nada; a 01 do repositório é idempotente e já trata `barber`:
-```powershell
-npx supabase migration repair --status reverted <VERSAO_REMOTA_DESCONHECIDA>
-npx supabase db push
-```
+### Comando (opção B — SQL Editor)
+Abrir `supabase/migrations/20261206000100_enum_to_text_compat.sql`, copiar todo o conteúdo e
+executar em: Supabase Dashboard → projeto → **SQL Editor** → New query → colar → **Run**.
+(Se depois alguém rodar `db push`, ela roda de novo sem efeito: é idempotente.)
 
-Se o `db push` quiser reaplicar a `20261101000100` e ela já foi aplicada manualmente, tudo bem:
-ela é idempotente (testada rodando duas vezes sobre o schema legado com `barber`).
-
-### Onde
-PowerShell, na pasta do projeto.
+### Dependências
+Nenhuma além das migrations 01–06 (já aplicadas).
 
 ### Resultado esperado
-`Applying migration 20261101000200_security_rls.sql...` até a `...000600...` e `Finished supabase db push.`
+`Success. No rows returned` (as mensagens `NOTICE` listam o que foi convertido).
 
 ### Verificação
 ```powershell
-npm run smoke
+npm run smoke   # deve mostrar 17/17
 ```
-Os itens “Migration 02/03/05” e “RLS/grants” devem ficar `OK`. No SQL Editor:
+E no SQL Editor:
 ```sql
-select jobname, schedule from cron.job;                                  -- barbersaas-notifications, barbersaas-maintenance
-select name from vault.secrets where name = 'barbersaas_dispatch_secret'; -- 1 linha
-select id, public from storage.buckets where id = 'shop-assets';           -- public = true
-select role, count(*) from public.barbershop_members group by 1;           -- só owner / manager / barber
+select table_name, column_name, data_type from information_schema.columns
+where table_schema = 'public' and column_name in ('status','plan','role')
+  and table_name in ('barbershops','barbershop_members');   -- todas devem ser "text"
 ```
+Depois, entrar com `visionariodev@gmail.com` em `/dev/` → a lista de barbearias deve carregar,
+e "Acessar painel" deve abrir o dashboard em modo suporte.
 
 ---
 
@@ -211,6 +199,19 @@ O link “Esqueci minha senha” leva para `/redefinir-senha/` do domínio de pr
 
 ### Verificação
 Pedir a recuperação de senha em `/login/` e conferir o link do e-mail.
+
+---
+
+### Sessão longa (não deslogar sozinho) — conferir
+Supabase Dashboard → **Authentication → Sessions** (e **JWT Keys / Settings**):
+- **Time-box user sessions**: `0` / desativado (senão o usuário é deslogado após N horas, mesmo ativo);
+- **Inactivity timeout**: `0` / desativado (senão é deslogado após N horas sem abrir o app);
+- **Detect and revoke compromised refresh tokens**: ativado (mantém a segurança);
+- **Refresh token reuse interval**: `10` s (padrão; tolera duas abas renovando juntas);
+- **JWT expiry**: `3600` s (padrão). O app renova sozinho; não é preciso aumentar.
+
+O frontend já trata falha de rede/servidor sem deslogar (ver `js/auth.js`). Se alguma dessas
+opções estiver ligada, o logout vem do servidor e nenhum código do app consegue evitá-lo.
 
 ---
 
