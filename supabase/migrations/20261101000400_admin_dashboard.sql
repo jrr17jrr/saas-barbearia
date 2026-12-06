@@ -23,6 +23,8 @@ $$;
 -- ---------------------------------------------------------------------
 -- DEV: listagem com métricas
 -- ---------------------------------------------------------------------
+-- drop: a migration 08 amplia o retorno; reaplicar esta migration não pode falhar
+drop function if exists public.admin_list_barbershops(text);
 create or replace function public.admin_list_barbershops(p_search text default null)
 returns table(
   id uuid, name text, slug text, status text, plan text, owner_name text, owner_email text,
@@ -154,6 +156,7 @@ begin
 end $$;
 
 -- DEV: membros de uma barbearia
+drop function if exists public.admin_shop_members(uuid);
 create or replace function public.admin_shop_members(p_shop_id uuid)
 returns table(user_id uuid, email text, role text, last_seen_at timestamptz, confirmed boolean)
 language plpgsql stable security definer set search_path = '' as $$
