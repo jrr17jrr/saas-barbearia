@@ -8,7 +8,7 @@
 -- real numa versão compatível com o legado 'barber'). Idempotente.
 -- ---------------------------------------------------------------------
 do $$
-declare r record;
+declare r record; v_type text;
 begin
   for r in
     select c.conname from pg_constraint c
@@ -17,14 +17,17 @@ begin
   loop
     execute format('alter table public.barbershop_members drop constraint %I', r.conname);
   end loop;
-  update public.barbershop_members set role = case
-      when role is null then 'owner'::public.member_role
-      when lower(role::text) in ('owner','dono','proprietario') then 'owner'::public.member_role
-      when lower(role::text) in ('manager','admin','gerente') then 'manager'::public.member_role
-      else 'barber'::public.member_role end
-    where role is null or role::text not in ('owner','manager','barber');
+  -- Independe do tipo da coluna (text canônico ou enum legado member_role, convertido na 07).
+  select format_type(a.atttypid, a.atttypmod) into v_type from pg_attribute a
+  where a.attrelid = 'public.barbershop_members'::regclass and a.attname = 'role';
+  execute format($f$update public.barbershop_members set role = (case
+      when role is null then 'owner'
+      when lower(role::text) in ('owner','dono','proprietario') then 'owner'
+      when lower(role::text) in ('manager','admin','gerente') then 'manager'
+      else 'barber' end)::%s
+    where role is null or role::text not in ('owner','manager','barber')$f$, v_type);
   alter table public.barbershop_members add constraint barbershop_members_role_check
-    check (role in ('owner','manager','barber'));
+    check (role::text in ('owner','manager','barber'));
 end $$;
 
 -- ---------------------------------------------------------------------

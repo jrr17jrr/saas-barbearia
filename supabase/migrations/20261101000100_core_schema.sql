@@ -147,14 +147,22 @@ begin
   end loop;
 end $$;
 -- Normalização sem escalar privilégio: valor desconhecido vira o cargo MENOS privilegiado.
-update public.barbershop_members set role = case
-    when role is null then 'owner'                        -- default legado era 'owner'
-    when lower(role) in ('owner','dono','proprietario') then 'owner'
-    when lower(role) in ('manager','admin','gerente') then 'manager'
-    else 'barber' end
-  where role is null or role not in ('owner','manager','barber');
+-- Independe do tipo da coluna (text no schema canônico; o banco real tinha o enum
+-- legado member_role até a migration 07): compara via ::text e grava com cast dinâmico.
+do $$
+declare v_type text;
+begin
+  select format_type(a.atttypid, a.atttypmod) into v_type from pg_attribute a
+  where a.attrelid = 'public.barbershop_members'::regclass and a.attname = 'role';
+  execute format($f$update public.barbershop_members set role = (case
+      when role is null then 'owner'
+      when lower(role::text) in ('owner','dono','proprietario') then 'owner'
+      when lower(role::text) in ('manager','admin','gerente') then 'manager'
+      else 'barber' end)::%s
+    where role is null or role::text not in ('owner','manager','barber')$f$, v_type);
+end $$;
 alter table public.barbershop_members alter column role set default 'owner';
-alter table public.barbershop_members add constraint barbershop_members_role_check check (role in ('owner','manager','barber'));
+alter table public.barbershop_members add constraint barbershop_members_role_check check (role::text in ('owner','manager','barber'));
 create unique index if not exists barbershop_members_unique on public.barbershop_members(barbershop_id, user_id);
 create index if not exists barbershop_members_user_idx on public.barbershop_members(user_id);
 

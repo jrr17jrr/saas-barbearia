@@ -22,6 +22,15 @@ await check('Migration 03: RPC get_public_shop existe', async () => {
   const j = await body(r);
   return r.ok && typeof j === 'object' && 'available' in j ? true : `HTTP ${r.status} ${JSON.stringify(j).slice(0, 120)}`;
 });
+await check('Migration 07: site/chatbot públicos funcionando (sem erro de enum plan_code/barbershop_status)', async () => {
+  for (const ch of ['site', 'chatbot']) {
+    const j = await body(await rest('rpc/get_public_shop', { method: 'POST', body: JSON.stringify({ p_slug: 'barbearia-vision', p_channel: ch }) }));
+    if (j?.available === true) continue;
+    if (/plan_code|barbershop_status|member_role|does not exist/.test(JSON.stringify(j))) return `canal ${ch}: ${JSON.stringify(j).slice(0, 140)} → aplicar a migration 20261206000100`;
+    if (j?.reason === 'UNAVAILABLE') return `canal ${ch}: erro interno (ver logs do Postgres)`;
+  }
+  return true;
+});
 await check('Migration 05: tabela notification_outbox existe (anon sem acesso)', async () => {
   const j = await body(await rest('notification_outbox?select=id&limit=1'));
   return j?.code === 'PGRST205' ? 'tabela inexistente (migration 05 não aplicada)' : (Array.isArray(j) && j.length ? 'anon LÊ a fila!' : true);
