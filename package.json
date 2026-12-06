@@ -5,8 +5,8 @@
   "type": "module",
   "description": "BarberSaaS — SaaS multiempresa para barbearias (site estático + Supabase)",
   "scripts": {
-    "test": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js tests/edge-admin-users.test.js tests/ui.test.js tests/e2e.test.js",
-    "test:db": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js",
+    "test": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js tests/db-delete.test.js tests/edge-admin-users.test.js tests/ui.test.js tests/e2e.test.js",
+    "test:db": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js tests/db-delete.test.js",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e.test.js",
     "lint": "node scripts/lint.js",
     "build": "node scripts/build.js",

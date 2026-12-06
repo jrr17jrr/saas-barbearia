@@ -10,7 +10,7 @@ Para conferir o estado a qualquer momento (somente leitura, não grava nada):
 npm run smoke
 ```
 
-Em 2026-12-07 o resultado é `17/19`: faltam os itens A e B abaixo. Depois deles, `19/19`.
+Em 2026-12-08 o resultado é `17/20`: faltam os itens A, B e C abaixo. Depois deles, `20/20`.
 
 > Concluídos: migration 07 (enums → text) aplicada pelo responsável em 2026-12-06 (smoke 17/17);
 > SQL de emergência de RLS e migrations 02–06.
@@ -38,6 +38,9 @@ a service role fica só no servidor, nunca no navegador.
 
 Conferir: `npm run smoke` → "Edge Function admin-users: sem login → 401".
 
+A mesma função também remove, após a exclusão de uma barbearia, as contas que ficaram sem
+nenhuma barbearia (item C). Sem ela, essas contas apenas ficam sem acesso.
+
 ## B. (URGENTE) Aplicar a migration 08 — cargos, usuários e contas
 
 ### Nome
@@ -60,12 +63,27 @@ conteúdo inteiro do arquivo → **Run**.
 (`npx supabase db push` também funciona, mas se o histórico remoto de migrations estiver vazio
 ele reaplica 01–07 antes; elas são idempotentes, porém o SQL Editor é mais direto.)
 
+## C. Aplicar a migration 09 — exclusão definitiva de barbearia
+
+### Nome
+`supabase/migrations/20261208000100_delete_barbershop.sql`
+
+### O que faz
+Cria `admin_delete_barbershop(id, nome_confirmado)`, executável só pelo admin DEV. Em uma única
+transação apaga agendamentos, clientes, serviços, profissionais, horários, dias especiais,
+bloqueios, configurações, notificações, inscrições push e vínculos de usuários da barbearia,
+registra `barbershop.delete` no `audit_log` e devolve as contas que ficaram sem nenhuma barbearia.
+Qualquer erro desfaz tudo. Depende da migration 08 (aplicar B antes de C).
+
+### Onde executar
+SQL Editor → New query → colar o arquivo inteiro → **Run**.
+
 ### Ordem
-Pode aplicar A e B em qualquer ordem. O frontend publicado já funciona antes delas (sem as
+Aplique B antes de C; A pode ser feito a qualquer momento. O frontend publicado já funciona antes delas (sem as
 telas novas de contas/usuários) e passa a usá-las automaticamente depois.
 
 ### Conferir
-1. `npm run smoke` → `19/19`.
+1. `npm run smoke` → `20/20`.
 2. Entrar em `/dev/` com o admin → **+ Nova barbearia** → preencher e-mail e senha do
    responsável → criar → sair → entrar com o e-mail/senha criados → o painel da barbearia abre.
 

@@ -40,6 +40,12 @@ await check('Migration 08: cargos/usuários (shop_members, svc_*) existem e recu
   }
   return true;
 });
+await check('Migration 09: exclusão de barbearia (admin_delete_barbershop) existe e recusa anon', async () => {
+  const r = await rest('rpc/admin_delete_barbershop', { method: 'POST', body: JSON.stringify({ p_id: '00000000-0000-0000-0000-000000000000', p_confirm_name: 'x' }) });
+  const j = await body(r);
+  if (r.status === 404 || j?.code === 'PGRST202') return 'inexistente → aplicar a migration 20261208000100_delete_barbershop.sql';
+  return r.ok ? 'anon executou admin_delete_barbershop!' : true;
+});
 await check('Migration 05: tabela notification_outbox existe (anon sem acesso)', async () => {
   const j = await body(await rest('notification_outbox?select=id&limit=1'));
   return j?.code === 'PGRST205' ? 'tabela inexistente (migration 05 não aplicada)' : (Array.isArray(j) && j.length ? 'anon LÊ a fila!' : true);

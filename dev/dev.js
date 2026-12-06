@@ -206,6 +206,9 @@ function edit(s = null) {
     ${passwordField("ePw2", "Confirmar senha")}</div>
     ${s && hasAccount ? `<div class="ui-actions" style="justify-content:flex-start"><button type="button" class="ui-btn small" id="eReset">Enviar e-mail de recuperação</button>
       <button type="button" class="ui-btn small ${s.owner_blocked ? "" : "danger"}" id="eBlock">${s.owner_blocked ? "Desbloquear acesso" : "Bloquear acesso"}</button></div>` : ""}
+    ${s ? `<div class="danger-zone"><h3 class="ui-section-title">Zona de perigo</h3>
+      <p class="ui-muted" style="font-size:12px"><b>Suspender</b> bloqueia temporariamente · <b>Cancelar</b> encerra o serviço preservando os dados (ambos em “Detalhes”) · <b>Excluir</b> apaga definitivamente a barbearia e todos os dados dela.</p>
+      <button type="button" class="ui-btn danger" id="eDelete">Excluir barbearia</button></div>` : ""}
     ${s ? "" : '<p class="ui-muted" style="font-size:12px">A barbearia é criada com configurações, horário padrão (seg–sex 09–19 com almoço, sáb 09–17) e um profissional inicial.</p>'}
     <div class="ui-actions"><button type="button" class="ui-btn" data-close>Cancelar</button><button type="button" class="ui-btn primary" id="eSave">${s ? "Salvar" : "Criar barbearia"}</button></div>`, { wide: true });
   maskPhoneInput(m.querySelector("#eWa"));
@@ -222,6 +225,7 @@ function edit(s = null) {
     }, "...");
   });
 
+  m.querySelector("#eDelete")?.addEventListener("click", () => deleteShop(s));
   m.querySelector("#eSave").onclick = e => withBusy(e.target, async () => {
     const v = id => m.querySelector(id).value.trim();
     const email = v("#eEmail").toLowerCase(), p1 = m.querySelector("#ePw").value, p2 = m.querySelector("#ePw2").value;
@@ -282,4 +286,38 @@ function edit(s = null) {
     } else toast("Barbearia atualizada.", "success");
     closeModal(); load();
   }, s ? "Salvando..." : "Criando...");
+}
+
+// ------------------------------------------------------------------ exclusão definitiva
+function deleteShop(s) {
+  const m = openModal(`${modalHead("Excluir barbearia", "Ação permanente")}
+    <div class="ui-state error" role="alert" style="text-align:left;display:block">
+      <b>Esta exclusão é permanente e não pode ser desfeita.</b><br>
+      Serão apagados de <b>${esc(s.name)}</b>: ${Number(s.appointments_count)} agendamento(s), ${Number(s.clients_count)} cliente(s), serviços, profissionais,
+      horários, bloqueios, configurações do site/chatbot, notificações e imagens. ${Number(s.members_count)} usuário(s) perderão o acesso;
+      contas sem acesso a nenhuma outra barbearia também são removidas. A conta do administrador é sempre preservada.</div>
+    <p class="ui-muted" style="margin-top:10px">Para manter os dados, use <b>Cancelar</b> ou <b>Suspender</b> em “Detalhes”.</p>
+    <label class="ui-field">Digite o nome da barbearia para confirmar: <b>${esc(s.name)}</b><input id="delName" autocomplete="off" spellcheck="false"></label>
+    <div class="ui-actions"><button type="button" class="ui-btn" data-close>Voltar</button><button type="button" class="ui-btn danger" id="delOk" disabled>Excluir definitivamente</button></div>`);
+  const input = m.querySelector("#delName"), ok = m.querySelector("#delOk");
+  const norm = v => v.trim().toLowerCase();
+  input.oninput = () => { ok.disabled = norm(input.value) !== norm(s.name); };
+  ok.onclick = () => withBusy(ok, async () => {
+    const { data, error } = await supabase.rpc("admin_delete_barbershop", { p_id: s.id, p_confirm_name: input.value });
+    if (error) return toast(errorMessage(error, "Não foi possível excluir. Nada foi apagado."), "error", 7000);
+    let extra = "";
+    const orphans = data.orphan_user_ids || [];
+    if (orphans.length) {
+      try {
+        const r = await callAdminUsers({ action: "delete_orphan_users", user_ids: orphans });
+        extra = r.deleted.length ? ` ${r.deleted.length} conta(s) sem outra barbearia removida(s).` : "";
+        if (r.kept.length) extra += ` ${r.kept.length} conta(s) mantida(s) sem acesso.`;
+      } catch {
+        extra = ` ${orphans.length} conta(s) ficaram sem acesso (não removidas: serviço de contas indisponível).`;
+      }
+    }
+    closeModal();
+    toast(`Barbearia “${s.name}” excluída definitivamente.${extra}`, "success", 8000);
+    load();
+  }, "Excluindo...");
 }

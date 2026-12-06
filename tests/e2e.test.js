@@ -518,3 +518,36 @@ test('proprietário: Configurações lista usuários e adiciona barbeiro com sen
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+test('painel DEV: excluir barbearia exige digitar o nome, avisa que é permanente e atualiza a lista', async () => {
+  let deleted = false;
+  const page = await newPage({ auth: true, admin: true, override: async a => {
+    if (a.path.endsWith('/admin_list_barbershops')) { a.ok(deleted ? [] : [{ id: SHOP_ID, name: 'Barbearia Temporária', slug: 'barbearia-temporaria', status: 'active', plan: 'complete', owner_name: 'T', owner_email: 'temp@example.com', owner_user_id: 'u9', whatsapp: null, address: null, created_at: '2026-12-01T10:00:00Z', last_access_at: null, clients_count: 2, appointments_count: 5, upcoming_count: 1, members_count: 1 }]); return true; }
+    if (a.path.endsWith('/admin_delete_barbershop')) { deleted = true; a.ok({ deleted: true, id: SHOP_ID, name: 'Barbearia Temporária', counts: {}, orphan_user_ids: ['u9'] }); return true; }
+    return adminUsersMock({ delete_orphan_users: { ok: true, deleted: ['u9'], kept: [] } })(a);
+  } });
+  calls.length = 0;
+  await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('[data-edit]');
+  await page.$eval('[data-edit]', e => e.click());
+  await page.waitForSelector('#eDelete'); await modalReady(page);
+  assert.match(await page.$eval('.danger-zone', e => e.textContent), /Suspender.*Cancelar.*Excluir/s);
+  await page.$eval('#eDelete', e => e.click());
+  await page.waitForSelector('#delName'); await modalReady(page);
+  assert.match(await page.$eval('.ui-modal', e => e.textContent), /permanente e não pode ser desfeita/);
+  assert.equal(await page.$eval('#delOk', e => e.disabled), true);
+  await page.type('#delName', 'Barbearia Errada');
+  assert.equal(await page.$eval('#delOk', e => e.disabled), true, 'nome errado não habilita');
+  await page.$eval('#delName', e => { e.value = ''; });
+  await page.type('#delName', 'barbearia temporária');
+  assert.equal(await page.$eval('#delOk', e => e.disabled), false);
+  await page.$eval('#delOk', e => e.click());
+  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('excluída definitivamente'), { timeout: 8000 }));
+  const del = calls.find(c => c.path.endsWith('/admin_delete_barbershop') && c.method === 'POST');
+  assert.deepEqual(del.body, { p_id: SHOP_ID, p_confirm_name: 'barbearia temporária' });
+  assert.deepEqual(fnCalls()[0].body, { action: 'delete_orphan_users', user_ids: ['u9'] });
+  await page.waitForFunction(() => document.querySelector('#shops').textContent.includes('Nenhuma barbearia cadastrada'));
+  assert.match(await page.$eval('#stats', e => e.textContent), /Barbearias0/);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

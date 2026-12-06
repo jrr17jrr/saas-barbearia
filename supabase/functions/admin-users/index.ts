@@ -8,6 +8,7 @@
 //       com conta vinculada: altera e-mail de login e/ou redefine a senha (sem senha = mantém a atual);
 //       sem conta: cria a conta (senha obrigatória) ou vincula a conta existente com esse e-mail.
 //   { action: 'set_blocked', shop_id, user_id, blocked }      bloqueia/desbloqueia o login
+//   { action: 'delete_orphan_users', user_ids }              após excluir barbearia: apaga contas sem nenhum vínculo
 //   { action: 'send_reset', email }                          e-mail de recuperação de senha
 //   { action: 'invite_owner', shop_id }                      (legado) convite por e-mail
 // Proprietário da barbearia (ou DEV):
@@ -222,6 +223,28 @@ Deno.serve(async req => {
       await audit(admin, user.userId, shop.id, blocked ? 'user.block' : 'user.unblock', { user_id: target.id });
       log('set_blocked', { shop: shop.id, by: user.userId, user: target.id, blocked });
       return json(req, { ok: true, blocked });
+    }
+
+    if (action === 'delete_orphan_users') {
+      // Após admin_delete_barbershop: remove contas que ficaram SEM nenhuma barbearia.
+      // Revalida tudo aqui (não confia na lista do navegador): admin DEV, o próprio usuário e
+      // contas com qualquer outro vínculo são sempre preservados.
+      const ids: string[] = Array.isArray(body.user_ids) ? body.user_ids.filter((x: unknown) => typeof x === 'string').slice(0, 50) : [];
+      const deleted: string[] = [], kept: { id: string; reason: string }[] = [];
+      for (const id of ids) {
+        const info = await userInfo(admin, id);
+        if (!info) { kept.push({ id, reason: 'not_found' }); continue; }
+        if (info.is_platform_admin || id === user.userId) { kept.push({ id, reason: 'protected_account' }); continue; }
+        const { count, error: cErr } = await admin.from('barbershop_members').select('user_id', { count: 'exact', head: true }).eq('user_id', id);
+        if (cErr) { kept.push({ id, reason: 'lookup_failed' }); continue; }
+        if ((count ?? 0) > 0) { kept.push({ id, reason: 'has_other_shops' }); continue; }
+        const { error } = await admin.auth.admin.deleteUser(id);
+        if (error) { kept.push({ id, reason: 'delete_failed' }); continue; }
+        deleted.push(id);
+      }
+      await audit(admin, user.userId, null, 'users.delete_orphans', { deleted, kept });
+      log('delete_orphan_users', { by: user.userId, deleted: deleted.length, kept: kept.length });
+      return json(req, { ok: true, deleted, kept });
     }
 
     if (action === 'send_reset') {

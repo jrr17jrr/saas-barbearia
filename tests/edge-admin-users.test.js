@@ -18,7 +18,11 @@ function fakeAdmin() {
   const table = name => {
     const filters = [];
     const q = {
-      select() { return q; },
+      select(_cols, opts) { q.countMode = !!opts?.count; return q; },
+      then(resolve) { // await de consulta com { count, head }
+        const rows = (name === 'barbershops' ? shops : members).filter(r => filters.every(([c, v]) => r[c] === v));
+        resolve({ data: null, count: rows.length, error: null });
+      },
       eq(col, val) { filters.push([col, val]); return q; },
       async maybeSingle() {
         const rows = (name === 'barbershops' ? shops : members).filter(r => filters.every(([c, v]) => r[c] === v));
@@ -64,6 +68,7 @@ function fakeAdmin() {
           return { data: { user: u }, error: null };
         },
         async inviteUserByEmail() { return { error: null }; },
+        async deleteUser(id) { calls.push(['deleteUser', id]); users = users.filter(u => u.id !== id); return { error: null }; },
       },
       async resetPasswordForEmail(email) { calls.push(['reset', email]); return { error: null }; },
     },
@@ -203,4 +208,15 @@ test('send_reset envia recuperação; ação desconhecida → 400', async () => 
   assert.equal((await call({ action: 'send_reset', email: 'dono@example.com' })).body.ok, true);
   assert.deepEqual(calls.find(c => c[0] === 'reset'), ['reset', 'dono@example.com']);
   assert.equal((await call({ action: 'nada' })).status, 400);
+});
+
+test('delete_orphan_users apaga só contas sem nenhum vínculo; admin e contas com outra barbearia ficam', async () => {
+  users.push({ id: 'orphan', email: 'orfao@example.com', confirmed: true });
+  const r = await call({ action: 'delete_orphan_users', user_ids: ['orphan', OWNER, ADMIN, 'nao-existe', 42] });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.deleted, ['orphan']);
+  assert.deepEqual(r.body.kept.map(k => [k.id, k.reason]), [[OWNER, 'has_other_shops'], [ADMIN, 'protected_account'], ['nao-existe', 'not_found']]);
+  assert.ok(users.some(u => u.id === OWNER) && users.some(u => u.id === ADMIN));
+  assert.ok(!users.some(u => u.id === 'orphan'));
+  assert.equal((await call({ action: 'delete_orphan_users', user_ids: ['x'] }, OWNER)).status, 403, 'somente o admin DEV');
 });
