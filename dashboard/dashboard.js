@@ -22,17 +22,22 @@ if (ctx) {
     setK("kToday", d.today_total);
     const diff = d.today_total - d.yesterday_total;
     $("kTodaySub").textContent = `${diff >= 0 ? "+" : ""}${diff} comparado a ontem · ${d.upcoming_count} próximos`;
-    setK("kRevenue", brl(d.revenue_today));
+    // Barbeiro: o banco não envia valores (finance_visible = false)
+    const fin = d.finance_visible !== false;
+    setK("kRevenue", fin ? brl(d.revenue_today) : "—");
+    if (!fin) { $("kRevenueSub").textContent = "Visível para proprietário e gerente"; const f = document.querySelector(".finance"); if (f) f.style.display = "none"; }
     setK("kClients", d.clients_total);
     $("kClientsSub").textContent = `${d.clients_month} atendidos neste mês`;
     setK("kServices", d.month_completed);
     $("kTopService").textContent = d.top_service ? `${d.top_service.name} (${d.top_service.count})` : "Sem dados ainda";
     $("kTopPro").textContent = d.top_professional ? `${d.top_professional.name} (${d.top_professional.count})` : "Sem dados ainda";
     $("kLost").textContent = `${d.month_cancelled} cancelados · ${d.month_no_show} faltas`;
+    if (fin) {
     $("fToday").textContent = brl(d.revenue_today);
     $("fWeek").textContent = brl(d.revenue_week);
     $("fMonth").textContent = brl(d.revenue_month);
     $("fExpected").textContent = brl(d.expected_today);
+    }
 
     $("todayRows").innerHTML = d.today_list.length ? d.today_list.map(a => `<tr>
         <td>${fmtTime(a.starts_at, tz)}</td><td>${esc(a.client_name || "Cliente")}</td><td>${esc(a.service_name || "")}</td>

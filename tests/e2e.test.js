@@ -369,3 +369,152 @@ test('painel DEV: falha de rede não mostra "Acesso restrito" nem desloga', asyn
   assert.match(page.url(), /\/dev\//);
   await page.close();
 });
+
+// ------------------------------------------------------------------ contas, cargos e usuários (migration 08 + admin-users)
+const fnCalls = () => calls.filter(c => c.path === '/functions/v1/admin-users' && c.method === 'POST');
+// openModal foca o 1º campo após 30 ms: espera o foco assentar antes de digitar
+const modalReady = page => page.waitForFunction(() => document.activeElement?.closest?.('.ui-modal')).then(() => new Promise(r => setTimeout(r, 80)));
+const dumpOnFail = async (page, p) => { try { return await p; } catch (e) { console.log('DEBUG', page.url(), page.errors, await page.evaluate(() => (document.querySelector('.ui-toasts')?.textContent || '') + ' | ' + (document.querySelector('.ui-modal')?.innerHTML || '').length + ' save=' + JSON.stringify({ n: document.querySelectorAll('#eSave').length, dis: document.querySelector('#eSave')?.disabled, txt: document.querySelector('#eSave')?.textContent, layers: document.querySelectorAll('.ui-modal-layer').length, pw: document.querySelector('#ePw')?.value, wa: document.querySelector('#eWa')?.value })), calls.filter(c => c.method === 'POST').map(c => c.path).join(',')); throw e; } };
+const adminUsersMock = (responses) => async ({ req, path, body, ok }) => {
+  if (path !== '/functions/v1/admin-users') return false;
+  const r = responses[body.action] || { status: 400, body: { error: 'bad_request' } };
+  await req.respond({ status: r.status || 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(r.body ?? r) });
+  return true;
+};
+
+test('painel DEV: cadastro cria barbearia + conta (senha, confirmação, mostrar senha) pelo backend', async () => {
+  const page = await newPage({ auth: true, admin: true, override: adminUsersMock({ create_shop: { ok: true, shop: { id: 'n1', slug: 'nova-barbearia', name: 'Nova Barbearia' }, account: { mode: 'created' } } }) });
+  calls.length = 0;
+  await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('[data-edit]');
+  await page.$eval('#newShop', e => e.click());
+  await page.waitForSelector('#eName'); await modalReady(page);
+  for (const id of ['eName', 'eSlug', 'eOwner', 'eEmail', 'ePw', 'ePw2', 'eWa', 'eAddr', 'ePlan', 'eStatus']) assert.ok(await page.$('#' + id), `campo ${id}`);
+  await page.type('#eName', 'Nova Barbearia');
+  await page.type('#eOwner', 'Carlos');
+  await page.type('#eEmail', 'carlos@example.com');
+  await page.type('#ePw', 'senha1234');
+  await page.type('#ePw2', 'senha9999');
+  await page.$eval('[data-pw="ePw"]', e => e.click());
+  assert.equal(await page.$eval('#ePw', e => e.type), 'text', 'mostrar senha');
+  await page.$eval('#eSave', e => e.click());
+  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('não conferem'));
+  assert.equal(fnCalls().length, 0, 'não envia com senhas diferentes');
+  await page.$eval('#ePw2', e => { e.value = ''; });
+  await page.type('#ePw2', 'senha1234');
+  await page.select('#ePlan', 'site');
+  await page.$eval('#eSave', e => e.click());
+  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Barbearia criada'));
+  const c = fnCalls()[0];
+  assert.equal(c.body.action, 'create_shop');
+  assert.equal(c.body.email, 'carlos@example.com');
+  assert.equal(c.body.password, 'senha1234');
+  assert.equal(c.body.plan, 'site');
+  assert.match(c.auth, /^Bearer /);
+  assert.ok(!calls.some(x => x.path.includes('admin_create_barbershop')), 'criação passa pelo backend');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('painel DEV: editar sem senha mantém a senha; nova senha usa set_owner_account; conta existente mostra último login', async () => {
+  const page = await newPage({ auth: true, admin: true, override: adminUsersMock({ set_owner_account: { ok: true, mode: 'updated', email_changed: false, password_reset: true } }) });
+  calls.length = 0;
+  await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('[data-edit]');
+  assert.match(await page.$eval('#shops', e => e.textContent), /Conta ativa/);
+  await page.$eval('[data-edit]', e => e.click());
+  await page.waitForSelector('#eSave'); await modalReady(page);
+  assert.match(await page.$eval('.ui-modal', e => e.textContent), /Conta vinculada/);
+  assert.match(await page.$eval('#ePw', e => e.placeholder), /manter/);
+  await page.$eval('#eSave', e => e.click());
+  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Barbearia atualizada'), { timeout: 8000 }));
+  const upd = calls.find(x => x.path.endsWith('/admin_update_barbershop') && x.method === 'POST');
+  assert.ok(upd && !('owner_email' in upd.body.p_patch), 'e-mail da conta não é sobrescrito pela RPC');
+  assert.equal(fnCalls().length, 0, 'sem senha = nenhuma alteração de acesso');
+  await page.waitForSelector('[data-edit]');
+  await page.$eval('[data-edit]', e => e.click());
+  await page.waitForSelector('#eSave'); await modalReady(page);
+  await page.type('#ePw', 'novaSenha99');
+  await page.type('#ePw2', 'novaSenha99');
+  await page.$eval('#eSave', e => e.click());
+  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('senha redefinida'), { timeout: 8000 }));
+  assert.deepEqual({ ...fnCalls()[0].body }, { action: 'set_owner_account', shop_id: SHOP_ID, email: 'dono@example.com', password: 'novaSenha99' });
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('painel DEV: barbearia sem conta aparece no filtro e Edge Function fora do ar dá mensagem clara', async () => {
+  const noAccount = async ({ path, ok }) => {
+    if (path.endsWith('/admin_list_barbershops')) { ok([{ id: SHOP_ID, name: 'Legada', slug: 'legada', status: 'active', plan: 'complete', owner_name: null, owner_email: 'legado@example.com', owner_user_id: null, whatsapp: null, address: null, created_at: '2026-10-01T10:00:00Z', last_access_at: null, clients_count: 0, appointments_count: 0, upcoming_count: 0, members_count: 0, pending_account_exists: false }]); return true; }
+    if (path === '/functions/v1/admin-users') return false; // cai no 404 abaixo
+    return false;
+  };
+  const page = await newPage({ auth: true, admin: true, override: async a => (await noAccount(a)) || (a.path === '/functions/v1/admin-users' && (await a.req.respond({ status: 404, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: 'not found' }), true)) });
+  await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('[data-edit]');
+  await page.select('#fAccount', 'none');
+  assert.match(await page.$eval('#shops', e => e.textContent), /Sem conta de acesso/);
+  await page.select('#fAccount', 'ok');
+  assert.match(await page.$eval('#shops', e => e.textContent), /Nenhuma barbearia/);
+  await page.select('#fAccount', '');
+  await page.$eval('[data-edit]', e => e.click());
+  await page.waitForSelector('#eSave'); await modalReady(page);
+  await page.type('#ePw', 'senha1234');
+  await page.type('#ePw2', 'senha1234');
+  await page.$eval('#eSave', e => e.click());
+  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('não publicado'), { timeout: 8000 }));
+  await page.close();
+});
+
+const barberCtx = async ({ path, ok }) => {
+  if (path.endsWith('/shop_context')) { ok({ id: SHOP_ID, name: 'Barbearia Teste', slug: 'barbearia-teste', status: 'active', plan: 'complete', timezone: 'America/Sao_Paulo', role: 'barber', support_mode: false, features: { site: true, chatbot: true } }); return true; }
+  if (path.endsWith('/shop_dashboard')) { ok({ today: tomorrow, finance_visible: false, today_total: 1, today_confirmed: 1, today_completed: 0, yesterday_total: 0, upcoming_count: 1, clients_total: 3, clients_month: 1, revenue_today: null, revenue_week: null, revenue_month: null, expected_today: null, month_completed: 0, month_cancelled: 0, month_no_show: 0, top_service: null, top_professional: null, today_list: [], next_list: [] }); return true; }
+  return false;
+};
+
+test('cargo barbeiro: menu sem financeiro/configuração, página restrita e dashboard sem valores', async () => {
+  const page = await newPage({ auth: true, override: barberCtx });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#kToday').textContent === '1');
+  const nav = await page.$eval('.sidebar .menu', e => e.textContent);
+  assert.match(nav, /Agenda/); assert.match(nav, /Clientes/);
+  for (const hidden of ['Financeiro', 'Serviços', 'Profissionais', 'Horários', 'Meu site', 'Chatbot']) assert.ok(!nav.includes(hidden), `menu sem ${hidden}`);
+  assert.equal(await page.$eval('#kRevenue', e => e.textContent), '—');
+  assert.equal(await page.$eval('.finance', e => getComputedStyle(e).display), 'none');
+  await page.goto(`${BASE}/lucros/`, { waitUntil: 'networkidle0' });
+  assert.match(await page.$eval('main', e => e.textContent), /Acesso restrito/);
+  assert.ok(!calls.some(c => c.path.endsWith('/shop_finance') && c.auth), 'financeiro nem é consultado');
+  await page.goto(`${BASE}/configuracoes/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#accRole').textContent === 'Barbeiro');
+  assert.equal(await page.$eval('#shopDataBox', e => e.hidden), true);
+  assert.equal(await page.$eval('#usersBox', e => e.hidden), true);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('proprietário: Configurações lista usuários e adiciona barbeiro com senha pelo backend', async () => {
+  const members = [{ user_id: 'u1', email: 'dono@example.com', full_name: 'Ricardo', role: 'owner', last_sign_in_at: null, blocked: false, professional_id: null }];
+  const page = await newPage({ auth: true, override: async a => {
+    if (a.path.endsWith('/shop_members')) { a.ok(members); return true; }
+    return adminUsersMock({ member_create: { ok: true, mode: 'created', already_member: false, role: 'barber' } })(a);
+  } });
+  calls.length = 0;
+  await page.goto(`${BASE}/configuracoes/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#usersList')?.textContent.includes('dono@example.com'));
+  assert.equal(await page.$eval('#usersBox', e => e.hidden), false);
+  assert.equal(await page.$eval('[data-rm="u1"]', e => e.disabled), true, 'não remove a si mesmo');
+  await page.$eval('#addUser', e => e.click());
+  await page.waitForSelector('#uEmail'); await modalReady(page);
+  await page.type('#uName', 'Zé Barbeiro');
+  await page.type('#uEmail', 'ze@example.com');
+  await page.type('#uPw', 'barbeiro123');
+  await page.type('#uPw2', 'barbeiro123');
+  await page.$eval('#uSave', e => e.click());
+  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Usuário criado'));
+  const c = fnCalls()[0];
+  assert.equal(c.body.action, 'member_create');
+  assert.equal(c.body.role, 'barber');
+  assert.equal(c.body.shop_id, SHOP_ID);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

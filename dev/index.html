@@ -11,7 +11,7 @@
 *{box-sizing:border-box;margin:0;padding:0}body{background:#07111f;color:#fff;font-family:Poppins,Arial,sans-serif;padding:28px;min-height:100vh}
 .wrap{max-width:1150px;margin:auto}header{display:flex;justify-content:space-between;gap:15px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 h1 span{color:#08a9df}header p{color:#8fa3bc;font-size:13px}.head-actions{display:flex;gap:8px;flex-wrap:wrap}
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:22px 0}
 .stat,.shop{background:#101c2e;border:1px solid #20334d;border-radius:16px;padding:16px}
 .stat small{color:#8fa3bc}.stat b{font-size:24px;display:block}
 .toolbar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
@@ -25,9 +25,10 @@ h1 span{color:#08a9df}header p{color:#8fa3bc;font-size:13px}.head-actions{displa
 .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;margin-left:6px;vertical-align:middle}
 .st-active{background:#14532d;color:#bbf7d0}.st-demo{background:#3b2a07;color:#fde68a}.st-suspended{background:#4c1d1d;color:#fecaca}.st-cancelled{background:#334155;color:#cbd5e1}
 .pl{background:#12394b;color:#7dd3fc}
-.members{display:grid;gap:6px;margin-top:6px}.members div{background:#0f172a;border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.members{display:grid;gap:6px;margin-top:6px}.members>div{background:#0f172a;border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;align-items:center}.members span{min-width:0;overflow-wrap:anywhere}.member-actions{display:flex;gap:6px;flex-wrap:wrap}
 .credit{text-align:center;margin-top:24px;font-size:11px}.credit a{color:#718096;text-decoration:none}
-@media(max-width:800px){body{padding:16px}.stats{grid-template-columns:1fr 1fr}.shop{grid-template-columns:1fr}.actions{justify-content:flex-start}}
+@media(max-width:1000px){.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:800px){body{padding:16px}.stats{grid-template-columns:1fr 1fr}.shop small,.shop .meta{overflow-wrap:anywhere}.shop{grid-template-columns:1fr}.actions{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -41,6 +42,7 @@ h1 span{color:#08a9df}header p{color:#8fa3bc;font-size:13px}.head-actions{displa
     <label class="sr-only" for="search">Pesquisar</label><input id="search" type="search" placeholder="Pesquisar por nome, slug, responsável, e-mail ou WhatsApp">
     <label class="sr-only" for="fStatus">Status</label><select id="fStatus"><option value="">Todos os status</option><option value="active">Ativas</option><option value="demo">Demo</option><option value="suspended">Suspensas</option><option value="cancelled">Canceladas</option></select>
     <label class="sr-only" for="fPlan">Plano</label><select id="fPlan"><option value="">Todos os planos</option><option value="complete">Completo</option><option value="site">Site</option><option value="chatbot">Chatbot</option></select>
+    <label class="sr-only" for="fAccount">Conta de acesso</label><select id="fAccount"><option value="">Todas as contas</option><option value="ok">Conta ativa</option><option value="none">Sem conta de acesso</option><option value="blocked">Acesso bloqueado</option></select>
   </div>
   <section class="shops" id="shops"></section>
   <div class="credit"><a href="https://visionariodev.com.br" target="_blank" rel="noopener">Desenvolvido por Visionário Dev</a></div>

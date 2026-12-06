@@ -69,6 +69,7 @@ form.addEventListener("submit", async e => {
     if (error) {
       if (/Email not confirmed/i.test(error.message)) return say("Confirme seu e-mail pelo link enviado antes de entrar.");
       if (/Invalid login credentials/i.test(error.message)) return say("E-mail ou senha incorretos.");
+      if (/banned/i.test(error.message) || error.code === "user_banned") return say("Seu acesso está bloqueado. Fale com a Visionário Dev.");
       if (/rate|too many/i.test(error.message)) return say("Muitas tentativas. Aguarde alguns minutos.");
       throw error;
     }

@@ -1,8 +1,8 @@
 # Pendências de produção — BarberSaaS
 
-Atualizado em 2026-12-06. Somente ações que **não puderam ser executadas** pelo assistente, por
-falta de acesso ao banco de produção (sem token do Supabase CLI, sem login da Vercel e sem a
-extensão do Chrome conectada). Todo o código e as migrations estão na `main`.
+Atualizado em 2026-12-07. Somente ações que **não puderam ser executadas** pelo assistente, por
+falta de acesso ao banco de produção (sem token do Supabase CLI e sem a extensão do Chrome
+conectada). Todo o código e as migrations estão na `main`.
 
 Para conferir o estado a qualquer momento (somente leitura, não grava nada):
 
@@ -10,14 +10,68 @@ Para conferir o estado a qualquer momento (somente leitura, não grava nada):
 npm run smoke
 ```
 
-Em 2026-12-06 o resultado é `16/17`: a única falha é o item 1 abaixo. Depois dele, `17/17`.
+Em 2026-12-07 o resultado é `17/19`: faltam os itens A e B abaixo. Depois deles, `19/19`.
 
-> Itens antigos já concluídos (confirmados pelo smoke): SQL de emergência de RLS e `db push`
-> das migrations 02–06. O arquivo `supabase/manual/00_emergencia_rls.sql` ficou só como histórico.
+> Concluídos: migration 07 (enums → text) aplicada pelo responsável em 2026-12-06 (smoke 17/17);
+> SQL de emergência de RLS e migrations 02–06.
 
 ---
 
-## 1. (URGENTE) Aplicar a migration 07 — enums legados → text
+## A. (URGENTE) Publicar a Edge Function `admin-users`
+
+Confirmado em 2026-12-07: `POST /functions/v1/admin-users` → **HTTP 404 (função não publicada)**.
+Sem ela o painel DEV **não cria contas de acesso** (e-mail + senha do responsável), não troca
+e-mail/senha, não bloqueia usuários e o proprietário não adiciona barbeiros/gerentes.
+Enquanto isso, "Nova barbearia" ainda cria a barbearia, mas avisa que a conta ficou pendente.
+
+Onde: no terminal, na pasta do projeto. Depende só de estar logado no Supabase CLI.
+
+```powershell
+npx supabase login
+npx supabase functions deploy admin-users --project-ref idtvkslyyexwbqcgrozh --no-verify-jwt
+```
+
+`--no-verify-jwt` é intencional: a função valida o login do usuário com `auth.getUser()` e exige
+`platform_admins` (DEV) ou cargo `owner` (proprietário). As variáveis `SUPABASE_URL`,
+`SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem por padrão nas Edge Functions;
+a service role fica só no servidor, nunca no navegador.
+
+Conferir: `npm run smoke` → "Edge Function admin-users: sem login → 401".
+
+## B. (URGENTE) Aplicar a migration 08 — cargos, usuários e contas
+
+### Nome
+`supabase/migrations/20261207000100_accounts_roles.sql`
+
+### O que faz
+- Cargos aplicados no banco: **barbeiro** não altera serviços, profissionais, horários,
+  site/chatbot nem dados da barbearia e não vê o financeiro (o dashboard chega sem valores);
+  **gerente** configura tudo, exceto usuários; **proprietário** também gerencia usuários.
+- RPCs novas: `shop_members`, `shop_set_member_role`, `shop_remove_member`,
+  `shop_link_professional` (proprietário) e `admin_list_barbershops`/`admin_shop_members`
+  com conta vinculada, último login e bloqueio.
+- Funções `svc_*` executáveis **somente** pela service role (Edge Function `admin-users`).
+- Não apaga dados. Idempotente. Depende das migrations 01–07 (já aplicadas).
+
+### Onde executar (recomendado: SQL Editor)
+Supabase Dashboard → projeto `idtvkslyyexwbqcgrozh` → **SQL Editor** → New query → colar o
+conteúdo inteiro do arquivo → **Run**.
+
+(`npx supabase db push` também funciona, mas se o histórico remoto de migrations estiver vazio
+ele reaplica 01–07 antes; elas são idempotentes, porém o SQL Editor é mais direto.)
+
+### Ordem
+Pode aplicar A e B em qualquer ordem. O frontend publicado já funciona antes delas (sem as
+telas novas de contas/usuários) e passa a usá-las automaticamente depois.
+
+### Conferir
+1. `npm run smoke` → `19/19`.
+2. Entrar em `/dev/` com o admin → **+ Nova barbearia** → preencher e-mail e senha do
+   responsável → criar → sair → entrar com o e-mail/senha criados → o painel da barbearia abre.
+
+---
+
+## 1. (CONCLUÍDO em 2026-12-06) Migration 07 — enums legados → text
 
 ### Nome
 `supabase/migrations/20261206000100_enum_to_text_compat.sql`

@@ -94,6 +94,8 @@ const ERRORS = {
   INVALID_PLAN: "Plano inválido.",
   INVALID_EMAIL: "Informe um e-mail válido.",
   INVALID_SLUG: "Endereço (slug) inválido: use pelo menos 3 letras ou números.",
+  LAST_OWNER: "A barbearia precisa ter pelo menos um proprietário.",
+  INVALID_ROLE: "Cargo inválido.",
   // Banco ainda sem as migrations novas (RPC/tabela inexistente no schema cache)
   PGRST202: "O sistema está sendo atualizado. Tente novamente em alguns minutos.",
   PGRST205: "O sistema está sendo atualizado. Tente novamente em alguns minutos.",

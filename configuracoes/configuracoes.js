@@ -1,5 +1,6 @@
-import { initPanel, notifyError } from "/js/app.js";
-import { esc, toast, withBusy, fmtPhone, maskPhoneInput, isValidPhone, confirmDialog } from "/js/ui.js";
+import { initPanel, notifyError, canManage, isOwner, ROLE_LABEL } from "/js/app.js";
+import { esc, toast, withBusy, fmtPhone, maskPhoneInput, isValidPhone, confirmDialog, openModal, closeModal, modalHead, setState, stateHTML, errorMessage } from "/js/ui.js";
+import { callAdminUsers, passwordField, bindPasswordToggles, checkPasswords } from "/js/accounts.js";
 import { currentPushState, enablePush, disablePush, sendTestPush, getPrefs, savePrefs, cleanupPushOnLogout } from "/js/push.js";
 import { onInstallAvailable, promptInstall, isStandalone, isIOS } from "/js/pwa.js";
 
@@ -11,6 +12,12 @@ async function main({ supabase, shop, user }) {
   const PLAN = { chatbot: "Chatbot", site: "Site", complete: "Completo" };
   const STATUS = { active: "Ativa", demo: "Demonstração", suspended: "Suspensa", cancelled: "Cancelada" };
   $("accEmail").textContent = user.email;
+  $("accRole").textContent = ROLE_LABEL[shop.role] || shop.role;
+  bindPasswordToggles(document);
+  const manage = canManage(shop);
+  let pros = [];
+  if (!manage) { $("shopDataBox").hidden = true; $("reminderField").hidden = true; }
+  if (isOwner(shop)) setupUsers();
 
   // ------------------------------------------------ dados da barbearia
   const [{ data: b, error: be }, { data: st }] = await Promise.all([
@@ -134,4 +141,74 @@ async function main({ supabase, shop, user }) {
     if (error) return notifyError(error);
     location.replace("/login/");
   };
+
+  // ------------------------------------------------ usuários e permissões (proprietário / suporte)
+  async function setupUsers() {
+    $("usersBox").hidden = false;
+    $("addUser").onclick = () => addUser();
+    await loadUsers();
+  }
+  async function loadUsers() {
+    const box = $("usersList");
+    setState(box, "loading");
+    const [{ data, error }, p] = await Promise.all([
+      supabase.rpc("shop_members", { p_shop_id: shop.id }),
+      supabase.from("professionals").select("id,name,active,user_id").eq("barbershop_id", shop.id).order("sort_order"),
+    ]);
+    if (error) return setState(box, "error", errorMessage(error), loadUsers);
+    pros = p.data || [];
+    const fmt = v => v ? new Date(v).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
+    box.innerHTML = data.length ? data.map(u => {
+      const self = u.user_id === user.id;
+      return `<div class="member"><div class="who"><b>${esc(u.full_name || u.email)}</b>${self ? " (você)" : ""}${u.blocked ? ' <span class="badge off">Bloqueado</span>' : ""}
+        <small>${esc(u.email)} · último acesso: ${fmt(u.last_sign_in_at)}</small></div>
+        <div class="acts"><label class="sr-only" for="role-${u.user_id}">Cargo</label><select id="role-${u.user_id}" data-role="${u.user_id}">${Object.entries({ owner: "Proprietário", manager: "Gerente", barber: "Barbeiro" }).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <label class="sr-only" for="pro-${u.user_id}">Profissional na agenda</label><select id="pro-${u.user_id}" data-pro="${u.user_id}" title="Profissional da agenda ligado a este usuário"><option value="">Sem vínculo com a agenda</option>${pros.map(x => `<option value="${x.id}" ${u.professional_id === x.id ? "selected" : ""} ${x.user_id && x.user_id !== u.user_id ? "disabled" : ""}>${esc(x.name)}${x.active ? "" : " (inativo)"}</option>`).join("")}</select>
+        <button type="button" class="ui-btn small danger" data-rm="${u.user_id}" ${self ? "disabled title=\"Você não pode remover o próprio acesso\"" : ""}>Remover</button></div></div>`;
+    }).join("") : stateHTML("empty", "Nenhum usuário.");
+    box.querySelectorAll("[data-role]").forEach(sel => sel.onchange = async () => {
+      const prev = data.find(x => x.user_id === sel.dataset.role).role;
+      const { error: e } = await supabase.rpc("shop_set_member_role", { p_shop_id: shop.id, p_user_id: sel.dataset.role, p_role: sel.value });
+      if (e) { sel.value = prev; return notifyError(e); }
+      toast("Cargo alterado.", "success");
+      if (sel.dataset.role === user.id && sel.value !== "owner") location.reload();
+      else loadUsers();
+    });
+    box.querySelectorAll("[data-pro]").forEach(sel => sel.onchange = async () => {
+      const { error: e } = await supabase.rpc("shop_link_professional", { p_shop_id: shop.id, p_user_id: sel.dataset.pro, p_professional_id: sel.value || null });
+      if (e) return notifyError(e);
+      toast(sel.value ? "Usuário ligado ao profissional da agenda." : "Vínculo com a agenda removido.", "success"); loadUsers();
+    });
+    box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+      if (!(await confirmDialog({ title: "Remover acesso", message: "Esta pessoa perderá o acesso ao painel desta barbearia. Agendamentos, clientes e histórico continuam salvos.", confirmText: "Remover", danger: true }))) return;
+      const { error: e } = await supabase.rpc("shop_remove_member", { p_shop_id: shop.id, p_user_id: b.dataset.rm });
+      if (e) return notifyError(e);
+      toast("Acesso removido.", "success"); loadUsers();
+    });
+  }
+
+  function addUser() {
+    const m = openModal(`${modalHead("Adicionar usuário", "Usuários e permissões")}
+      <div class="ui-grid2"><label class="ui-field">Nome<input id="uName" maxlength="80"></label>
+      <label class="ui-field">Cargo<select id="uRole"><option value="barber">Barbeiro</option><option value="manager">Gerente</option><option value="owner">Proprietário</option></select></label></div>
+      <label class="ui-field">E-mail de login<input id="uEmail" type="email" maxlength="120" autocomplete="off"></label>
+      <div class="ui-grid2">${passwordField("uPw", "Senha inicial", { hint: "Mínimo de 8 caracteres" })}${passwordField("uPw2", "Confirmar senha")}</div>
+      <label class="ui-field">Profissional da agenda (opcional)<select id="uPro"><option value="">Nenhum</option>${pros.filter(x => !x.user_id).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>
+      <p class="hint">Combine a senha inicial com a pessoa; ela pode trocá-la depois em Configurações → Conta. Se o e-mail já tiver conta, deixe a senha em branco.</p>
+      <div class="ui-actions"><button type="button" class="ui-btn" data-close>Cancelar</button><button type="button" class="ui-btn primary" id="uSave">Adicionar</button></div>`, { wide: true });
+    bindPasswordToggles(m);
+    m.querySelector("#uSave").onclick = e => withBusy(e.target, async () => {
+      const email = m.querySelector("#uEmail").value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("E-mail inválido.", "error");
+      const p1 = m.querySelector("#uPw").value, p2 = m.querySelector("#uPw2").value;
+      const pwErr = checkPasswords(p1, p2, { optional: true });
+      if (pwErr) return toast(pwErr, "error");
+      try {
+        const r = await callAdminUsers({ action: "member_create", shop_id: shop.id, email, password: p1 || null, full_name: m.querySelector("#uName").value.trim() || null, role: m.querySelector("#uRole").value, professional_id: m.querySelector("#uPro").value || null });
+        closeModal();
+        toast(r.already_member ? "Esta pessoa já tinha acesso." : r.mode === "linked" ? "Conta existente vinculada (a senha dela foi mantida)." : "Usuário criado. Ele já pode entrar com o e-mail e a senha definidos.", "success", 6000);
+        loadUsers();
+      } catch (err) { toast(err.message, "error", 8000); }
+    }, "Adicionando...");
+  }
 }

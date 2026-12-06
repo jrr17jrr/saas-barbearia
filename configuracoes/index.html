@@ -23,6 +23,9 @@
 .prefs{display:grid;gap:2px;background:#0f172a;border-radius:10px;padding:6px 12px;margin:10px 0}
 .hint{font-size:12px;color:#94a3b8;line-height:1.5}
 .box-full{grid-column:1/-1}
+.members{display:grid;gap:8px}.member{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px 12px;font-size:14px}
+.member .who{min-width:0;overflow-wrap:anywhere}.member .who small{display:block;color:#94a3b8;font-size:12px}
+.member .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.member select{background:#0b1220;border:1px solid #334155;color:#fff;border-radius:8px;padding:6px 8px;min-height:36px;font:13px Poppins,sans-serif}
 </style>
 </head>
 <body>
@@ -44,10 +47,10 @@
           <label class="ui-check"><input type="checkbox" data-pref="reschedule"> Remarcação</label>
           <label class="ui-check"><input type="checkbox" data-pref="reminder"> Lembrete antes do atendimento</label>
         </div>
-        <label class="ui-field">Lembrete com antecedência de<select id="reminderMin"><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="120">2 horas</option></select></label>
+        <label class="ui-field" id="reminderField">Lembrete com antecedência de<select id="reminderMin"><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="120">2 horas</option></select></label>
         <button type="button" class="ui-btn small" id="pushDisable">Desativar neste aparelho</button>
       </div>
-      <div class="box">
+      <div class="box" id="shopDataBox">
         <h2>Dados da barbearia</h2>
         <label class="ui-field">Nome<input id="fName" maxlength="80"></label>
         <label class="ui-field">WhatsApp<input id="fWhats" inputmode="tel"></label>
@@ -68,11 +71,16 @@
       </div>
       <div class="box">
         <h2>Conta</h2>
-        <div class="kv"><span>E-mail: <b id="accEmail">—</b></span></div>
-        <label class="ui-field">Nova senha<input id="newPw" type="password" autocomplete="new-password" minlength="8"></label>
-        <label class="ui-field">Confirmar nova senha<input id="newPw2" type="password" autocomplete="new-password" minlength="8"></label>
+        <div class="kv"><span>E-mail: <b id="accEmail">—</b></span><span>Cargo: <b id="accRole">—</b></span></div>
+        <label class="ui-field">Nova senha<span class="pw-wrap"><input id="newPw" type="password" autocomplete="new-password" minlength="8" maxlength="72"><button type="button" class="pw-toggle" data-pw="newPw" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></span></label>
+        <label class="ui-field">Confirmar nova senha<span class="pw-wrap"><input id="newPw2" type="password" autocomplete="new-password" minlength="8" maxlength="72"><button type="button" class="pw-toggle" data-pw="newPw2" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></span></label>
         <button type="button" class="btn-primary" id="savePw">Alterar senha</button>
         <div class="ui-actions"><button type="button" class="ui-btn" id="logoutAll">Sair de todos os dispositivos</button></div>
+      </div>
+      <div class="box box-full" id="usersBox" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Usuários e permissões</h2><button type="button" class="ui-btn primary small" id="addUser">+ Adicionar usuário</button></div>
+        <p class="hint" style="margin:8px 0 10px"><b>Proprietário</b>: acesso total e gestão de usuários. <b>Gerente</b>: tudo, exceto usuários. <b>Barbeiro</b>: agenda, clientes e bloqueios de horário (sem financeiro e sem configurações da barbearia).</p>
+        <div class="members" id="usersList"></div>
       </div>
     </div>
     <div class="panel-visionario-credit"><a href="https://visionariodev.com.br" target="_blank" rel="noopener">Desenvolvido por Visionário Dev</a></div>

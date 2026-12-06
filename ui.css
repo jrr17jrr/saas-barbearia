@@ -81,3 +81,11 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
 .switch input:focus-visible+span,.switch input:focus-visible+i{outline:2px solid #19b8ed;outline-offset:2px}
 .menu a{min-height:44px}
 .theme-option:focus-visible,.week-item:focus-visible,.booking-time:focus-visible,.booking-day:focus-visible{outline:2px solid #19b8ed;outline-offset:2px}
+/* Campo de senha com mostrar/ocultar */
+.pw-wrap{position:relative;display:block}
+.pw-wrap input{padding-right:84px}
+.pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:var(--ui-card2);border:1px solid var(--ui-border);color:#cbd5e1;border-radius:8px;padding:6px 10px;font:12px Poppins,sans-serif;cursor:pointer;min-height:32px}
+.pw-toggle:focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
+.ui-section-title{font-size:15px;margin:14px 0 4px;color:#e2e8f0}
+.ui-badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:#334155;color:#cbd5e1}
+.ui-badge.ok{background:#14532d;color:#bbf7d0}.ui-badge.warn{background:#3b2a07;color:#fde68a}.ui-badge.off{background:#4c1d1d;color:#fecaca}

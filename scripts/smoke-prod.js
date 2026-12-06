@@ -31,6 +31,15 @@ await check('Migration 07: site/chatbot públicos funcionando (sem erro de enum 
   }
   return true;
 });
+await check('Migration 08: cargos/usuários (shop_members, svc_*) existem e recusam anon', async () => {
+  for (const [fn, args] of [['shop_members', { p_shop_id: '00000000-0000-0000-0000-000000000000' }], ['svc_find_user', { p_email: 'x@example.com' }]]) {
+    const r = await rest(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
+    const j = await body(r);
+    if (r.status === 404 || j?.code === 'PGRST202') return `${fn} inexistente → aplicar a migration 20261207000100_accounts_roles.sql`;
+    if (r.ok) return `anon executou ${fn}!`;
+  }
+  return true;
+});
 await check('Migration 05: tabela notification_outbox existe (anon sem acesso)', async () => {
   const j = await body(await rest('notification_outbox?select=id&limit=1'));
   return j?.code === 'PGRST205' ? 'tabela inexistente (migration 05 não aplicada)' : (Array.isArray(j) && j.length ? 'anon LÊ a fila!' : true);
@@ -49,6 +58,10 @@ await check('Migration 02: anon NÃO lê owner_email/admin_notes de barbershops'
 });
 await check('Edge Function push-dispatch: sem segredo → 401', async () => {
   const r = await fetch(`${URL_}/functions/v1/push-dispatch`, { method: 'POST', headers: H, body: '{}' });
+  return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
+});
+await check('Edge Function admin-users: sem login → 401', async () => {
+  const r = await fetch(`${URL_}/functions/v1/admin-users`, { method: 'POST', headers: H, body: '{"action":"create_shop"}' });
   return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
 });
 await check('Edge Function push: sem login → 401', async () => {

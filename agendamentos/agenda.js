@@ -54,6 +54,12 @@ function main({ supabase, shop, tz }) {
     $("datePick").value = current;
     const h = hours.find(x => x.weekday === weekday(current));
     $("dayHours").textContent = h?.is_open ? `Expediente ${h.opens_at.slice(0, 5)} — ${h.closes_at.slice(0, 5)}${h.break_start ? ` · intervalo ${h.break_start.slice(0, 5)}–${h.break_end.slice(0, 5)}` : ""}` : "Barbearia fechada neste dia";
+    // Dia especial (feriado/expediente diferente) prevalece sobre o horário semanal
+    const dayKey = current;
+    supabase.from("special_days").select("is_closed,opens_at,closes_at,note").eq("barbershop_id", shop.id).eq("date", dayKey).maybeSingle().then(({ data: sd }) => {
+      if (!sd || current !== dayKey || view !== "day") return;
+      $("dayHours").textContent = (sd.is_closed ? "Fechado (dia especial)" : `Dia especial: ${sd.opens_at.slice(0, 5)} — ${sd.closes_at.slice(0, 5)}`) + (sd.note ? ` · ${sd.note}` : "");
+    }, () => {});
     try {
       dayData = await fetchRange(current, 1);
     } catch (e) {

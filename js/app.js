@@ -30,14 +30,21 @@ const NAV = [
   { key: "dashboard", href: "/dashboard/", label: "Dashboard" },
   { key: "agenda", href: "/agendamentos/", label: "Agenda" },
   { key: "clientes", href: "/clientes/", label: "Clientes" },
-  { key: "profissionais", href: "/profissionais/", label: "Profissionais" },
-  { key: "servicos", href: "/servicos/", label: "Serviços" },
-  { key: "horarios", href: "/horarios/", label: "Horários" },
-  { key: "financeiro", href: "/lucros/", label: "Financeiro" },
-  { key: "chatbot", href: "/chatbot-config/", label: "Chatbot", feature: "chatbot" },
-  { key: "site", href: "/editar-link/", label: "Meu site", feature: "site" },
+  { key: "profissionais", href: "/profissionais/", label: "Profissionais", manage: true },
+  { key: "servicos", href: "/servicos/", label: "Serviços", manage: true },
+  { key: "horarios", href: "/horarios/", label: "Horários", manage: true },
+  { key: "financeiro", href: "/lucros/", label: "Financeiro", manage: true },
+  { key: "chatbot", href: "/chatbot-config/", label: "Chatbot", feature: "chatbot", manage: true },
+  { key: "site", href: "/editar-link/", label: "Meu site", feature: "site", manage: true },
   { key: "config", href: "/configuracoes/", label: "Configurações" },
 ];
+// Cargos: owner (tudo + usuários), manager (tudo exceto usuários), barber (agenda, clientes,
+// dashboard sem valores). O banco aplica as mesmas regras (RLS + RPCs, migration 08);
+// aqui só evitamos mostrar telas que o servidor recusaria. "support" = admin DEV.
+export const ROLE_LABEL = { owner: "Proprietário", manager: "Gerente", barber: "Barbeiro", support: "Suporte" };
+export const canManage = shop => ["owner", "manager", "support"].includes(shop?.role);
+export const isOwner = shop => ["owner", "support"].includes(shop?.role);
+
 const icon = k => `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[k]}</svg></span>`;
 
 export function loginUrl({ expired = false } = {}) {
@@ -57,7 +64,7 @@ function renderNav(active, shop, isAdmin) {
   const nav = document.querySelector(".sidebar .menu");
   if (!nav) return;
   nav.setAttribute("aria-label", "Menu principal");
-  nav.innerHTML = NAV.map(n => {
+  nav.innerHTML = NAV.filter(n => !n.manage || canManage(shop)).map(n => {
     const locked = n.feature && !shop?.features?.[n.feature];
     return `<a href="${n.href}" class="${n.key === active ? "active" : ""}${locked ? " locked" : ""}" ${n.key === active ? 'aria-current="page"' : ""}>${icon(n.key)}${n.label}${locked ? '<span class="nav-lock" title="Não incluso no plano">🔒</span>' : ""}</a>`;
   }).join("") +
@@ -161,6 +168,14 @@ export async function initPanel({ active, feature } = {}) {
 
   renderNav(active, shop, isAdmin);
   if (shop.support_mode) supportBanner(shop);
+  document.body.dataset.role = shop.role;
+  if (NAV.find(n => n.key === active)?.manage && !canManage(shop)) {
+    const main = document.querySelector("main.content .container") || document.querySelector("main.content");
+    if (main) main.innerHTML = `<section class="ui-locked"><div>🔒</div><h2>Acesso restrito</h2>
+      <p>Esta área é exclusiva do proprietário e do gerente da barbearia. Seu cargo atual: ${esc(ROLE_LABEL[shop.role] || shop.role)}.</p>
+      <a class="ui-btn primary" href="/agendamentos/">Ir para a agenda</a></section>`;
+    return null;
+  }
   if (shop.status === "demo") document.body.classList.add("is-demo");
 
   // last_seen (no máximo a cada 5 min por aba)
