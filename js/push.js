@@ -1,6 +1,7 @@
 // Web Push no painel: permissão, subscription, registro no Supabase e teste.
 import { supabase, SUPABASE_URL } from "/supabase-client.js";
 import { isIOS, isStandalone, registerServiceWorker } from "/js/pwa.js";
+import { accessToken } from "/js/auth.js";
 
 export function pushSupport() {
   const hasSW = "serviceWorker" in navigator;
@@ -25,10 +26,11 @@ function urlBase64ToUint8Array(base64) {
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 async function callPushFunction(method, body) {
-  const { data: { session } } = await supabase.auth.getSession();
+  const token = await accessToken();
+  if (!token) { const e = new Error("Sem conexão com o servidor."); e.status = 0; throw e; }
   const res = await fetch(`${SUPABASE_URL}/functions/v1/push`, {
     method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token || ""}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = {};

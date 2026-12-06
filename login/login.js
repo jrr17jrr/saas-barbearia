@@ -1,5 +1,6 @@
 import { supabase } from "/supabase-client.js";
 import { registerServiceWorker } from "/js/pwa.js";
+import { resolveSession } from "/js/auth.js";
 
 registerServiceWorker();
 const $ = id => document.getElementById(id);
@@ -21,11 +22,14 @@ async function goAfterLogin() {
   location.replace("/dashboard/");
 }
 
-// Já logado? (sessão persistida) → segue direto
-const { data: { session } } = await supabase.auth.getSession();
-if (session) goAfterLogin();
-
-if (new URLSearchParams(location.search).get("expired")) say("Sua sessão expirou. Entre novamente.");
+// Já logado? (sessão persistida) → segue direto. Sem rede, a sessão salva é preservada:
+// avisamos e seguimos assim que a conexão voltar (não pedimos a senha de novo).
+const auth = await resolveSession();
+if (auth.status === "ok") goAfterLogin();
+else if (auth.status === "offline") {
+  say("Sem conexão com o servidor. Sua sessão continua salva: vamos abrir o painel assim que a internet voltar.");
+  window.addEventListener("online", () => location.reload(), { once: true });
+} else if (new URLSearchParams(location.search).get("expired")) say("Sua sessão foi encerrada. Entre novamente.");
 
 $("togglePw").onclick = () => {
   const p = $("password"), show = p.type === "password";

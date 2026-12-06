@@ -36,15 +36,16 @@ const session = { access_token: fakeJwt, refresh_token: 'r', token_type: 'bearer
 let server, browser;
 const calls = [];
 
-function mockFor(page, { admin = false, publicData = publicShop() } = {}) {
+function mockFor(page, { admin = false, publicData = publicShop(), override = null } = {}) {
   return async req => {
     const url = req.url();
     if (!url.startsWith(SUPA)) return req.continue();
     const path = new URL(url).pathname;
     const body = req.postData() ? JSON.parse(req.postData() || 'null') : null;
-    calls.push({ path, method: req.method(), body });
+    calls.push({ path, method: req.method(), body, auth: req.headers()['authorization'] });
     const ok = data => req.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
     if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    if (override && await override({ req, path, body, ok })) return;
     const rpc = path.replace('/rest/v1/rpc/', '');
     switch (rpc) {
       case 'get_public_shop': return ok(publicData);
@@ -82,15 +83,16 @@ function mockFor(page, { admin = false, publicData = publicShop() } = {}) {
   };
 }
 
-async function newPage({ auth = false, admin = false, publicData, mobile = false } = {}) {
+async function newPage({ auth = false, admin = false, publicData, mobile = false, override = null, storedSession = session } = {}) {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/WebSocket|realtime|Failed to load resource|ERR_|status of 50/i.test(m.text())) errors.push(m.text()); });
   if (mobile) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.setRequestInterception(true);
-  page.on('request', mockFor(page, { admin, publicData }));
-  if (auth) await page.evaluateOnNewDocument(s => localStorage.setItem('sb-idtvkslyyexwbqcgrozh-auth-token', s), JSON.stringify(session));
+  page.on('request', mockFor(page, { admin, publicData, override }));
+  // grava a sessão só no primeiro carregamento (reloads usam o que o SDK salvou)
+  if (auth) await page.evaluateOnNewDocument(s => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.setItem('sb-idtvkslyyexwbqcgrozh-auth-token', s); } }, JSON.stringify(storedSession));
   page.errors = errors;
   return page;
 }
@@ -270,4 +272,100 @@ test('mobile: painel sem overflow horizontal e menu abre/fecha', async () => {
     assert.equal(await page.$eval('.sidebar', e => e.classList.contains('active')), false);
     await page.close();
   }
+});
+
+// ------------------------------------------------------------------ sessão (regressões)
+const STORAGE_KEY = 'sb-idtvkslyyexwbqcgrozh-auth-token';
+const expiredSession = { ...session, expires_at: Math.floor(Date.now() / 1000) - 120, access_token: fakeJwt + 'old', refresh_token: 'refresh-ok' };
+const refreshed = () => ({ ...session, access_token: fakeJwt, refresh_token: 'refresh-2', expires_at: Math.floor(Date.now() / 1000) + 3600 });
+const isRefresh = (path, req) => path === '/auth/v1/token' && req.url().includes('grant_type=refresh_token');
+
+test('sessão: token vencido + SEM REDE ao abrir o app não desloga; reconecta sozinho quando a rede volta', async () => {
+  let online = false;
+  const page = await newPage({ auth: true, storedSession: expiredSession, override: async ({ req, path, ok }) => {
+    if (isRefresh(path, req)) { if (!online) { await req.abort('internetdisconnected'); return true; } await ok(refreshed()); return true; }
+  } });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.textContent.includes('Sem conexão'), { timeout: 20000 });
+  assert.match(page.url(), /\/dashboard\//, 'não redirecionou para o login');
+  assert.ok(await page.evaluate(k => !!localStorage.getItem(k), STORAGE_KEY), 'sessão salva preservada');
+  online = true;
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.click('#reconnectBtn')]);
+  await page.waitForFunction(() => document.querySelector('#kToday')?.textContent === '7', { timeout: 20000 });
+  assert.equal(JSON.parse(await page.evaluate(k => localStorage.getItem(k), STORAGE_KEY)).refresh_token, 'refresh-2');
+  await page.close();
+});
+
+test('sessão: "JWT expired" numa RPC renova o token e repete a chamada (sem logout)', async () => {
+  let first = true, refreshes = 0;
+  const page = await newPage({ auth: true, override: async ({ req, path, ok }) => {
+    if (path.endsWith('/rpc/my_context') && first) {
+      first = false;
+      await req.respond({ status: 401, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }) });
+      return true;
+    }
+    if (isRefresh(path, req)) { refreshes++; await ok(refreshed()); return true; }
+  } });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#kToday')?.textContent === '7', { timeout: 15000 });
+  assert.equal(refreshes, 1);
+  assert.match(page.url(), /\/dashboard\//);
+  assert.ok(await page.evaluate(k => !!localStorage.getItem(k), STORAGE_KEY));
+  await page.close();
+});
+
+test('sessão: erro 500 de RPC não desloga (tela de reconexão, sessão mantida)', async () => {
+  const page = await newPage({ auth: true, override: async ({ req, path }) => {
+    if (path.endsWith('/rpc/my_context')) { await req.respond({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"upstream"}' }); return true; }
+  } });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.body.textContent.includes('Sem conexão'), { timeout: 15000 });
+  assert.match(page.url(), /\/dashboard\//);
+  assert.ok(await page.evaluate(k => !!localStorage.getItem(k), STORAGE_KEY));
+  await page.close();
+});
+
+test('sessão: refresh token REVOGADO leva ao login (logout legítimo)', async () => {
+  const page = await newPage({ auth: true, storedSession: expiredSession, override: async ({ req, path }) => {
+    if (isRefresh(path, req)) {
+      await req.respond({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }) });
+      return true;
+    }
+  } });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => location.pathname.startsWith('/login/'), { timeout: 15000 });
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), STORAGE_KEY), null);
+  await page.close();
+});
+
+test('sessão: logout em outra aba encerra esta aba também', async () => {
+  const ctx = await browser.createBrowserContext();
+  const open = async () => {
+    const p = await ctx.newPage();
+    await p.setRequestInterception(true);
+    p.on('request', mockFor(p, {}));
+    return p;
+  };
+  const a = await open();
+  await a.goto(`${BASE}/login/`, { waitUntil: 'domcontentloaded' });
+  await a.evaluate((k, s) => localStorage.setItem(k, s), STORAGE_KEY, JSON.stringify(session));
+  await a.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  const b = await open();
+  await b.goto(`${BASE}/clientes/`, { waitUntil: 'networkidle0' });
+  assert.match(b.url(), /\/clientes\//);
+  await a.bringToFront();
+  await a.evaluate(() => document.getElementById('navLogout').click());
+  await b.waitForFunction(() => location.pathname.startsWith('/login/'), { timeout: 15000 });
+  await ctx.close();
+});
+
+test('painel DEV: falha de rede não mostra "Acesso restrito" nem desloga', async () => {
+  const page = await newPage({ auth: true, admin: true, override: async ({ req, path }) => {
+    if (path.endsWith('/rpc/is_platform_admin')) { await req.abort('internetdisconnected'); return true; }
+  } });
+  await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.body.textContent.includes('Sem conexão'), { timeout: 15000 });
+  assert.ok(!(await page.content()).includes('Acesso restrito'));
+  assert.match(page.url(), /\/dev\//);
+  await page.close();
 });

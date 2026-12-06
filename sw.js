@@ -5,11 +5,11 @@
  * - Nova versão: instala e espera; a página mostra "Nova versão disponível" e envia SKIP_WAITING.
  * - Push: exibe a notificação e, ao tocar, abre/foca a Agenda no agendamento correspondente.
  */
-const VERSION = "2026-11-01.1";
+const VERSION = "2026-12-06.1";
 const CACHE = `barbersaas-${VERSION}`;
 const PRECACHE = [
   "/offline.html", "/menu.css", "/ui.css", "/menu.js", "/supabase-client.js",
-  "/js/app.js", "/js/ui.js", "/js/pwa.js", "/js/push.js",
+  "/js/app.js", "/js/auth.js", "/js/ui.js", "/js/pwa.js", "/js/push.js",
   "/icons/icon-192.png", "/icons/icon-512.png", "/manifest.webmanifest",
 ];
 

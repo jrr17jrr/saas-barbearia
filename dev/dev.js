@@ -1,7 +1,8 @@
 import { supabase, SUPABASE_URL } from "/supabase-client.js";
 import { esc, toast, openModal, closeModal, modalHead, withBusy, confirmDialog, setState, stateHTML, errorMessage, fmtPhone, debounce, maskPhoneInput } from "/js/ui.js";
 import { registerServiceWorker } from "/js/pwa.js";
-import { logout, loginUrl } from "/js/app.js";
+import { logout, loginUrl, watchAuth } from "/js/app.js";
+import { resolveSession, withFreshSession, isTransientError, showReconnectScreen, accessToken } from "/js/auth.js";
 
 registerServiceWorker();
 const $ = id => document.getElementById(id);
@@ -9,15 +10,20 @@ const PLAN = { complete: "Completo", site: "Site", chatbot: "Chatbot" };
 const STATUS = { active: "Ativa", demo: "Demo", suspended: "Suspensa", cancelled: "Cancelada" };
 let shops = [];
 
-const { data: { session } } = await supabase.auth.getSession();
-if (!session) location.replace(loginUrl());
+const auth = await resolveSession();
+if (auth.status === "signed_out") location.replace(loginUrl());
+else if (auth.status === "offline") showReconnectScreen();
 else {
-  const { data: isAdmin, error } = await supabase.rpc("is_platform_admin");
-  if (error || isAdmin !== true) {
+  watchAuth();
+  const { data: isAdmin, error, transient } = await withFreshSession(() => supabase.rpc("is_platform_admin"));
+  if (transient || (error && isTransientError(error))) showReconnectScreen();
+  else if (error) {
+    console.error("[barbersaas] is_platform_admin", error);
+    document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1><h2>Não foi possível carregar</h2><p>${esc(errorMessage(error))}</p><div class="ui-actions"><button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button></div></div></main>`;
+  } else if (isAdmin !== true) {
     document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1><h2>Acesso restrito</h2><p>Esta área é exclusiva do administrador da plataforma.</p><div class="ui-actions"><a class="ui-btn primary" href="/dashboard/">Ir para o painel</a></div></div></main>`;
   } else init();
 }
-supabase.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") location.replace("/login/"); });
 
 function init() {
   $("logout").onclick = logout;
@@ -29,7 +35,7 @@ function init() {
 
 async function load() {
   setState($("shops"), "loading");
-  const { data, error } = await supabase.rpc("admin_list_barbershops", { p_search: $("search").value.trim() || null });
+  const { data, error } = await withFreshSession(() => supabase.rpc("admin_list_barbershops", { p_search: $("search").value.trim() || null }));
   if (error) return setState($("shops"), "error", errorMessage(error), load);
   shops = data;
   const c = s => data.filter(x => x.status === s).length;
@@ -67,8 +73,9 @@ async function support(s, btn) {
 }
 
 async function callAdminUsers(body) {
-  const { data: { session: ss } } = await supabase.auth.getSession();
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${ss?.access_token}` }, body: JSON.stringify(body) });
+  const token = await accessToken();
+  if (!token) throw new Error("Sem conexão ou sessão indisponível. Tente novamente.");
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;

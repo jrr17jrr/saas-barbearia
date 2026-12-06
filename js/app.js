@@ -5,6 +5,7 @@ import { supabase } from "/supabase-client.js";
 import { esc, toast, errorMessage } from "/js/ui.js";
 import { registerServiceWorker } from "/js/pwa.js";
 import { cleanupPushOnLogout, refreshPushRegistration } from "/js/push.js";
+import { resolveSession, withFreshSession, isTransientError, showReconnectScreen } from "/js/auth.js";
 
 export { supabase };
 
@@ -39,12 +40,14 @@ const NAV = [
 ];
 const icon = k => `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[k]}</svg></span>`;
 
-export function loginUrl() {
-  return "/login/?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
+export function loginUrl({ expired = false } = {}) {
+  return "/login/?next=" + encodeURIComponent(location.pathname + location.search + location.hash) + (expired ? "&expired=1" : "");
 }
 
+let loggingOut = false;
 export async function logout() {
-  await cleanupPushOnLogout();
+  loggingOut = true;
+  await cleanupPushOnLogout().catch(() => {});
   sessionStorage.removeItem(SUPPORT_KEY);
   await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   location.replace("/login/");
@@ -93,14 +96,13 @@ export function lockedFeature(container, feature) {
 }
 
 let authListenerSet = false;
-function watchAuth() {
+export function watchAuth() {
   if (authListenerSet) return;
   authListenerSet = true;
-  supabase.auth.onAuthStateChange((event, session) => {
-    // SIGNED_OUT ocorre em logout explícito, revogação ou refresh token inválido.
-    if (event === "SIGNED_OUT" || (event === "TOKEN_REFRESHED" && !session)) {
-      location.replace(loginUrl());
-    }
+  // SIGNED_OUT só é emitido em logout explícito (nesta ou em outra aba, via BroadcastChannel
+  // do SDK), revogação ou refresh token recusado pelo servidor. Falha de rede NÃO emite.
+  supabase.auth.onAuthStateChange(event => {
+    if (event === "SIGNED_OUT" && !loggingOut) location.replace(loginUrl({ expired: true }));
   });
 }
 
@@ -110,22 +112,18 @@ function watchAuth() {
  */
 export async function initPanel({ active, feature } = {}) {
   registerServiceWorker();
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error || !session) { location.replace(loginUrl()); return null; }
+  const auth = await resolveSession();
+  if (auth.status === "signed_out") { location.replace(loginUrl()); return null; }
+  if (auth.status === "offline") { showReconnectScreen(); return null; }
+  const session = auth.session;
   watchAuth();
 
-  let ctx;
-  try {
-    const { data, error: e } = await supabase.rpc("my_context");
-    if (e) throw e;
-    ctx = data;
-  } catch (e) {
-    if (/JWT|AUTH_REQUIRED|401|refresh/i.test(String(e?.message || e?.code))) {
-      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-      location.replace(loginUrl());
-      return null;
-    }
-    fullScreenMessage("Não foi possível carregar", errorMessage(e), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
+  const { data: ctx, error: ctxErr, transient } = await withFreshSession(() => supabase.rpc("my_context"));
+  if (ctxErr || !ctx) {
+    // Nunca desloga aqui: erro de rede/servidor ou de RPC não é motivo para encerrar a sessão.
+    if (transient || isTransientError(ctxErr)) { showReconnectScreen(); return null; }
+    console.error("[barbersaas] my_context", ctxErr);
+    fullScreenMessage("Não foi possível carregar", errorMessage(ctxErr), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
     return null;
   }
 
@@ -143,8 +141,12 @@ export async function initPanel({ active, feature } = {}) {
     return null;
   }
 
-  const { data: shop, error: shopErr } = await supabase.rpc("shop_context", { p_shop_id: shopId });
+  const { data: shop, error: shopErr, transient: shopTransient } = await withFreshSession(() => supabase.rpc("shop_context", { p_shop_id: shopId }));
   if (shopErr || !shop) {
+    if (shopTransient || isTransientError(shopErr)) { showReconnectScreen(); return null; }
+    console.error("[barbersaas] shop_context", shopErr);
+    // A barbearia salva deixou de ser acessível (vínculo removido / suporte encerrado):
+    // limpa a escolha para o próximo carregamento cair na primeira barbearia válida.
     sessionStorage.removeItem(SUPPORT_KEY); localStorage.removeItem(SHOP_KEY);
     fullScreenMessage("Barbearia indisponível", errorMessage(shopErr), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
     return null;
