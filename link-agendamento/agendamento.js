@@ -28,10 +28,17 @@ function render() {
   $("pName").textContent = shop.name;
   if (shop.is_demo) $("pName").insertAdjacentHTML("afterend", '<span class="demo-badge">Demonstração</span>');
   const logo = safeUrl(shop.logo_url); if (logo) $("pLogo").src = logo; $("pLogo").alt = `Logo ${shop.name}`;
-  $("pStatus").querySelector("span").textContent = shop.public_status_text || "Aberto agora";
-  if (/fechad|férias/i.test(shop.public_status_text || "")) $("pStatus").classList.remove("aberto");
   const sp = data.today?.special;
   const h = data.hours.find(x => x.weekday === weekday(data.today.date));
+  // "Aberto agora" (padrão) segue o expediente real de hoje; textos personalizados ficam como estão
+  let statusText = shop.public_status_text || "Aberto agora";
+  if (statusText === "Aberto agora") {
+    const now = new Date().toLocaleTimeString("pt-BR", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const win = sp ? (sp.is_closed ? null : [sp.opens_at, sp.closes_at]) : h?.is_open ? [h.opens_at, h.closes_at] : null;
+    if (!win || now < win[0].slice(0, 5) || now >= win[1].slice(0, 5)) statusText = "Fechado agora";
+  }
+  $("pStatus").querySelector("span").textContent = statusText;
+  if (/fechad|férias/i.test(statusText)) $("pStatus").classList.remove("aberto");
   $("pHours").textContent = sp ? (sp.is_closed ? "Fechado hoje" : `${sp.opens_at.slice(0, 5)} — ${sp.closes_at.slice(0, 5)}`) : h?.is_open ? `${h.opens_at.slice(0, 5)} — ${h.closes_at.slice(0, 5)}` : "Fechado hoje";
   if (shop.address) $("pAddress").textContent = shop.address; else $("pAddressCard").hidden = true;
   $("pServicesCount").textContent = `${data.services.length} disponíveis`;
