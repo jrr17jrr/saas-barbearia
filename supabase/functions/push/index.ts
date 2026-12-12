@@ -1,18 +1,21 @@
 // push: usado pelo painel (usuário autenticado).
-//   GET  → { publicKey }  chave VAPID pública (não é segredo)
+//   GET  → { publicKey }  chave VAPID pública (não é segredo; não exige login)
 //   POST { action: 'test', shop_id } → envia notificação de teste aos dispositivos do próprio usuário
 import { json, log, serviceClient, userFromRequest } from '../_shared/common.ts';
 import { deliver, vapidConfigured, vapidPublicKey } from '../_shared/dispatch.ts';
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return json(req, { ok: true });
-  const user = await userFromRequest(req);
-  if (!user) return json(req, { error: 'unauthorized' }, 401);
 
+  // A chave pública VAPID não é segredo (vai para o navegador de qualquer forma): sem login,
+  // o que permite ao smoke test conferir se os secrets estão configurados.
   if (req.method === 'GET') {
     if (!vapidConfigured()) return json(req, { error: 'vapid_not_configured' }, 503);
     return json(req, { publicKey: vapidPublicKey() });
   }
+
+  const user = await userFromRequest(req);
+  if (!user) return json(req, { error: 'unauthorized' }, 401);
   if (req.method !== 'POST') return json(req, { error: 'method_not_allowed' }, 405);
 
   let body: any = {};

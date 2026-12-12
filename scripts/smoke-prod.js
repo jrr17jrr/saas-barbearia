@@ -70,9 +70,22 @@ await check('Edge Function admin-users: sem login → 401', async () => {
   const r = await fetch(`${URL_}/functions/v1/admin-users`, { method: 'POST', headers: H, body: '{"action":"create_shop"}' });
   return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
 });
-await check('Edge Function push: sem login → 401', async () => {
-  const r = await fetch(`${URL_}/functions/v1/push`, { headers: H });
+await check('Edge Function push: POST sem login → 401', async () => {
+  const r = await fetch(`${URL_}/functions/v1/push`, { method: 'POST', headers: H, body: '{"action":"test"}' });
   return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
+});
+await check('Push: secrets VAPID configurados (GET /push devolve a chave pública)', async () => {
+  const r = await fetch(`${URL_}/functions/v1/push`, { headers: H });
+  if (r.status === 401) return 'versão antiga da função push publicada: rode o deploy de push (docs/PENDENCIAS-PRODUCAO.md)';
+  if (r.status === 503) return 'VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configurados nos Secrets';
+  const j = await r.json().catch(() => ({}));
+  return r.ok && typeof j.publicKey === 'string' && j.publicKey.length > 60 ? true : `HTTP ${r.status}`;
+});
+await check('Vercel: versão publicada = commit local (sw.js)', async () => {
+  const { execSync } = await import('node:child_process');
+  let sha = ''; try { sha = execSync('git rev-parse --short=8 origin/main').toString().trim(); } catch { return true; }
+  const v = (await (await fetch(`${APP}/sw.js`)).text()).match(/VERSION = "([^"]+)"/)?.[1] || '';
+  return v.endsWith(sha) ? true : `publicado ${v}, origin/main ${sha} (deploy pendente ou em andamento)`;
 });
 await check('Vercel: site no ar e service worker sem cache', async () => {
   const [home, sw] = await Promise.all([fetch(APP), fetch(`${APP}/sw.js`)]);
