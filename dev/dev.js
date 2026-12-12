@@ -8,6 +8,9 @@ import { callAdminUsers, passwordField, bindPasswordToggles, checkPasswords } fr
 registerServiceWorker();
 const $ = id => document.getElementById(id);
 const PLAN = { complete: "Completo", site: "Site", chatbot: "Chatbot" };
+// Preços comerciais (R$/mês). Só informativo: não há cobrança automática na V1.
+const PLAN_PRICE = { chatbot: 39.9, site: 39.9, complete: 59.9 };
+const brl = v => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const STATUS = { active: "Ativa", demo: "Demo", suspended: "Suspensa", cancelled: "Cancelada" };
 const ROLE = { owner: "Proprietário", manager: "Gerente", barber: "Barbeiro" };
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -45,7 +48,8 @@ async function load() {
   $("stats").innerHTML = `<div class="stat"><small>Barbearias</small><b>${data.length}</b></div><div class="stat"><small>Ativas</small><b>${c("active")}</b></div>
     <div class="stat"><small>Demo</small><b>${c("demo")}</b></div><div class="stat"><small>Suspensas / canceladas</small><b>${c("suspended")} / ${c("cancelled")}</b></div>
     <div class="stat"><small>Sem conta de acesso</small><b>${data.filter(x => !x.owner_user_id).length}</b></div>
-    <div class="stat"><small>Agendamentos</small><b>${data.reduce((a, x) => a + Number(x.appointments_count), 0)}</b></div>`;
+    <div class="stat"><small>Agendamentos</small><b>${data.reduce((a, x) => a + Number(x.appointments_count), 0)}</b></div>
+    <div class="stat"><small>Receita mensal (ativas)</small><b>${brl(data.filter(x => x.status === "active").reduce((a, x) => a + (PLAN_PRICE[x.plan] || 0), 0))}</b></div>`;
   render();
 }
 
@@ -196,7 +200,7 @@ function edit(s = null) {
     <label class="ui-field">Slug (endereço)<input id="eSlug" maxlength="60" value="${esc(s?.slug || "")}" placeholder="gerado a partir do nome"><small>Ex.: barbearia-vision → /link-agendamento/?barbearia=barbearia-vision</small></label></div>
     <div class="ui-grid2"><label class="ui-field">WhatsApp<input id="eWa" inputmode="tel" value="${esc(s?.whatsapp ? fmtPhone(s.whatsapp) : "")}"></label>
     <label class="ui-field">Endereço<input id="eAddr" maxlength="160" value="${esc(s?.address || "")}"></label></div>
-    <div class="ui-grid2"><label class="ui-field">Plano<select id="ePlan">${Object.entries(PLAN).map(([k, v]) => `<option value="${k}" ${(s?.plan || "complete") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+    <div class="ui-grid2"><label class="ui-field">Plano<select id="ePlan">${Object.entries(PLAN).map(([k, v]) => `<option value="${k}" ${(s?.plan || "complete") === k ? "selected" : ""}>${v} — ${brl(PLAN_PRICE[k])}/mês</option>`).join("")}</select></label>
     <label class="ui-field">Situação<select id="eStatus">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${(s?.status || "active") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
     <h3 class="ui-section-title">Responsável e acesso ao painel</h3>
     ${accountBox}
