@@ -2,6 +2,7 @@
 import { supabase } from "/supabase-client.js";
 import { isIOS, isStandalone, registerServiceWorker } from "/js/pwa.js";
 import { accessToken } from "/js/auth.js";
+import { subscriptionRpcParams } from "/js/push-keys.js";
 
 export function pushSupport() {
   const hasSW = "serviceWorker" in navigator;
@@ -89,12 +90,16 @@ export async function enablePush(shopId) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey });
     }
   }
-  const json = sub.toJSON();
-  const { error } = await supabase.rpc("save_push_subscription", {
-    p_shop_id: shopId, p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth,
-    p_user_agent: navigator.userAgent, p_device_label: deviceLabel(),
-  });
-  if (error) throw error;
+  let params;
+  try { params = subscriptionRpcParams(shopId, sub, { userAgent: navigator.userAgent, deviceLabel: deviceLabel() }); }
+  catch {
+    // assinatura sem chaves (raro): recria uma vez
+    await sub.unsubscribe().catch(() => {});
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey });
+    params = subscriptionRpcParams(shopId, sub, { userAgent: navigator.userAgent, deviceLabel: deviceLabel() });
+  }
+  const { error } = await supabase.rpc("save_push_subscription", params);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code === "23502" ? "server_schema" : error.code, cause: error });
   return true;
 }
 
@@ -122,11 +127,7 @@ export async function refreshPushRegistration(shopId) {
     const reg = await navigator.serviceWorker.getRegistration("/");
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) return;
-    const json = sub.toJSON();
-    await supabase.rpc("save_push_subscription", {
-      p_shop_id: shopId, p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth,
-      p_user_agent: navigator.userAgent, p_device_label: deviceLabel(),
-    });
+    await supabase.rpc("save_push_subscription", subscriptionRpcParams(shopId, sub, { userAgent: navigator.userAgent, deviceLabel: deviceLabel() }));
   } catch { /* silencioso */ }
 }
 

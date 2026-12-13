@@ -21,6 +21,25 @@ Conferir a qualquer momento: `npm run smoke` (somente leitura).
 
 ---
 
+## 2026-12-13 (noite): "null value in column auth_key" ao ativar notificações
+
+### Migration 12: chaves das subscriptions (ação sua, uma vez, OBRIGATÓRIA para o push)
+- **Causa:** a tabela real `push_subscriptions` é anterior às migrations e tem a coluna legada
+  `auth_key NOT NULL`. O registro do aparelho (`save_push_subscription`) grava a chave nas colunas
+  `p256dh`/`auth` (as que o envio lê) e deixava `auth_key` vazia → o banco recusava.
+  O navegador (iPhone inclusive) já entregava `keys.p256dh` e `keys.auth` corretamente.
+- **Correção:** trigger que mantém `auth ↔ auth_key` e `p256dh ↔ p256dh_key` sempre iguais,
+  mais preenchimento das linhas existentes. O `NOT NULL` continua (a chave é obrigatória no Web Push).
+  Nenhuma subscription é apagada. Idempotente.
+- **Onde:** Supabase → SQL Editor → colar
+  `supabase/migrations/20261213000300_push_subscription_legacy_keys.sql` → Run.
+  Alternativa (com `npx supabase login`): `npm run prod:admin -- --apply-push-keys-migration`.
+- **Resultado esperado:** "Success. No rows returned".
+- **Verificar:** no aparelho, Configurações → Ativar notificações → status
+  "Notificações ativadas · Dispositivo registrado" → Enviar notificação de teste.
+
+---
+
 ## 2026-12-13 (tarde): chave VAPID, central de notificações e agenda
 
 ### A. Migration 11: central de notificações (ação sua, uma vez)

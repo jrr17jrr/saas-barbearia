@@ -695,3 +695,69 @@ test('central de notificações: cancelamento e remarcação registram aviso; qu
   // lembretes e testes de push não poluem a central
   assert.equal((await db.query(`select count(*)::int c from public.shop_notifications where kind not in ('new_booking','cancellation','reschedule')`)).rows[0].c, 0);
 });
+
+// ------------------------------------------------------------------ Push: colunas legadas (migration 12)
+test('push: banco legado com auth_key NOT NULL — salvar, vários aparelhos, desativar/reativar, teste, expirada, novo agendamento', async () => {
+  const P = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+  const A = 'tBHItJI5svbpez7KI4CCXg';
+  const save = (ep, auth = A) => as(db, { role: 'authenticated', uid: ownerB }, async tx =>
+    (await rpc(tx, 'save_push_subscription', { p_shop_id: shopB.id, p_endpoint: ep, p_p256dh: P, p_auth: auth, p_user_agent: 'iPhone' })).rows[0].save_push_subscription);
+  // 1) ativar no iPhone: o erro de produção (auth_key nulo) não acontece mais e as colunas ficam espelhadas
+  const iphone = await save('https://web.push.apple.com/iphone-1');
+  let row = (await db.query('select p256dh, auth, auth_key from public.push_subscriptions where id = $1', [iphone])).rows[0];
+  assert.deepEqual(row, { p256dh: P, auth: A, auth_key: A });
+  // 2) segundo aparelho do mesmo usuário (Android)
+  const android = await save('https://fcm.googleapis.com/fcm/send/android-1', 'b3RoZXItYXV0aC1rZXkxMg');
+  // renovação da chave atualiza as duas colunas
+  await save('https://web.push.apple.com/iphone-1', 'bm92YS1hdXRoLWtleS0xMg');
+  row = (await db.query('select auth, auth_key from public.push_subscriptions where id = $1', [iphone])).rows[0];
+  assert.deepEqual(row, { auth: 'bm92YS1hdXRoLWtleS0xMg', auth_key: 'bm92YS1hdXRoLWtleS0xMg' });
+  // 3) teste: os dois aparelhos recebem
+  const t = await as(db, { role: 'authenticated', uid: ownerB }, async tx => (await rpc(tx, 'enqueue_test_notification', { p_shop_id: shopB.id })).rows[0].enqueue_test_notification);
+  const targets = (await db.query('select subscription_id, auth from public.dispatch_targets($1)', [t])).rows;
+  assert.deepEqual(targets.map(x => x.subscription_id).sort(), [iphone, android].sort());
+  assert.ok(targets.every(x => x.auth), 'envio recebe a chave auth');
+  // 4) desativar neste aparelho e reativar
+  await as(db, { role: 'authenticated', uid: ownerB }, tx => rpc(tx, 'delete_push_subscription', { p_endpoint: 'https://web.push.apple.com/iphone-1' }));
+  assert.equal((await db.query(`select count(*)::int c from public.push_subscriptions where endpoint = 'https://web.push.apple.com/iphone-1'`)).rows[0].c, 0);
+  const iphone2 = await save('https://web.push.apple.com/iphone-1');
+  // 5) novo agendamento público na Barbearia B chega aos 2 aparelhos do dono B e a nenhum da A
+  const r = await as(db, { role: 'anon', headers: { 'x-forwarded-for': '10.9.9.9' } }, tx => rpc(tx, 'create_public_booking', {
+    p_slug: shopB.slug, p_service_id: svcB.id, p_starts_at: iso(day, '11:00'), p_name: 'Cliente Push', p_whatsapp: '(21) 97777-1234', p_professional_id: proB.id }));
+  const outbox = (await db.query(`select id from public.notification_outbox where appointment_id = $1 and kind = 'new_booking'`, [r.rows[0].create_public_booking.id])).rows[0].id;
+  const nb = (await db.query('select s.barbershop_id, s.user_id from public.dispatch_targets($1) t join public.push_subscriptions s on s.id = t.subscription_id', [outbox])).rows;
+  assert.equal(nb.length, 2);
+  assert.ok(nb.every(x => x.barbershop_id === shopB.id && x.user_id === ownerB), 'sem vazamento entre barbearias');
+  // 6) subscription expirada (410) é removida; a outra continua
+  await db.query('select public.dispatch_record_delivery($1, $2, false, true)', [outbox, android]);
+  const left = (await db.query('select id from public.push_subscriptions where user_id = $1', [ownerB])).rows.map(x => x.id);
+  assert.deepEqual(left, [iphone2]);
+});
+
+test('push: backfill de subscriptions antigas e coluna legada p256dh_key também é preenchida', async () => {
+  const db2 = await createDb();
+  await db2.query(`alter table public.push_subscriptions add column p256dh_key text`);
+  const u = await createUser(db2, 'legado@example.com');
+  const shop = (await db2.query(`select id from public.barbershops limit 1`)).rows[0].id;
+  // linha antiga gravada só nas colunas legadas: auth fica preenchido pelo trigger e entra no envio
+  await db2.query(`insert into public.push_subscriptions (barbershop_id, user_id, endpoint, p256dh_key, auth_key) values ($1, $2, 'https://push.example/old', 'PK', 'AK')`, [shop, u]);
+  const row = (await db2.query(`select p256dh, auth, p256dh_key, auth_key from public.push_subscriptions where endpoint = 'https://push.example/old'`)).rows[0];
+  assert.deepEqual(row, { p256dh: 'PK', auth: 'AK', p256dh_key: 'PK', auth_key: 'AK' });
+  await expectError(db2.query(`insert into public.push_subscriptions (barbershop_id, user_id, endpoint, p256dh) values ($1, $2, 'https://push.example/sem-auth', 'PK')`, [shop, u]), /auth_key/);
+});
+
+test('push: migration 12 preenche subscriptions já existentes no banco real (sem apagar nenhuma)', async () => {
+  let ids;
+  const db3 = await createDb({
+    afterFile: async (f, d) => {
+      if (!f.startsWith('20261213000200')) return; // estado de produção antes da migration 12
+      const u = (await d.query(`insert into auth.users (email, email_confirmed_at) values ('antigo@example.com', now()) returning id`)).rows[0].id;
+      const shop = (await d.query(`select id from public.barbershops limit 1`)).rows[0].id;
+      ids = (await d.query(`insert into public.push_subscriptions (barbershop_id, user_id, endpoint, p256dh, auth_key) values
+        ($1, $2, 'https://push.example/legado', 'PK', 'AK-LEGADO') returning id`, [shop, u])).rows.map(r => r.id);
+    },
+  });
+  const r = (await db3.query('select id, auth, auth_key from public.push_subscriptions')).rows;
+  assert.deepEqual(r, [{ id: ids[0], auth: 'AK-LEGADO', auth_key: 'AK-LEGADO' }]);
+  await db3.close();
+});

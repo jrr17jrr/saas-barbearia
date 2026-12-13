@@ -79,7 +79,7 @@ async function main({ supabase, shop, user }) {
   $("pushEnable").onclick = e => withBusy(e.target, async () => {
     try { await enablePush(shop.id); toast("Notificações ativadas neste aparelho.", "success"); }
     catch (err) {
-      const msg = err.code === "denied" ? "Permissão não concedida." : err.code === "vapid_not_configured" ? "As notificações ainda não foram configuradas no servidor (chaves VAPID). Fale com o suporte." : err.code === "vapid_invalid" ? "A chave de notificações do servidor está inválida. Fale com o suporte." : err.message || "Não foi possível ativar.";
+      const msg = err.code === "denied" ? "Permissão não concedida." : err.code === "vapid_not_configured" ? "As notificações ainda não foram configuradas no servidor (chaves VAPID). Fale com o suporte." : err.code === "vapid_invalid" ? "A chave de notificações do servidor está inválida. Fale com o suporte." : err.code === "subscription_invalid" ? "Este navegador não entregou os dados do aparelho. Feche e abra o app e tente novamente." : err.code === "server_schema" ? "O servidor ainda não está pronto para registrar este aparelho. Fale com o suporte." : err.message || "Não foi possível ativar.";
       toast(msg, "error", 6000);
     }
     renderPush();

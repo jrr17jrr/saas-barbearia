@@ -24,7 +24,7 @@ create table public.barbershop_settings (barbershop_id uuid primary key referenc
 create table public.blocked_times (id uuid primary key default gen_random_uuid(), barbershop_id uuid references public.barbershops(id) on delete cascade,
   starts_at timestamptz not null, ends_at timestamptz not null, reason text, created_at timestamptz default now());
 create table public.push_subscriptions (id uuid primary key default gen_random_uuid(), barbershop_id uuid references public.barbershops(id) on delete cascade,
-  user_id uuid references auth.users(id) on delete cascade, endpoint text not null, p256dh text, user_agent text, created_at timestamptz default now());
+  user_id uuid references auth.users(id) on delete cascade, endpoint text not null, p256dh text, auth_key text not null, user_agent text, created_at timestamptz default now());
 create or replace function public.is_platform_admin() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select is_platform_admin from public.profiles where id = auth.uid()), false) $$;
 -- políticas antigas permissivas (devem ser removidas pela migration)
