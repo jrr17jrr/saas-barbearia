@@ -46,12 +46,48 @@ function main({ supabase, shop, tz }) {
   }
   const proName = id => pros.find(p => p.id === id)?.name || "";
 
+  // ---------------------------------------------------------------- cabeçalho / resumo
+  // Deixa explícito que os números são SÓ do dia (ou semana) selecionado.
+  const ddmm = key => key.split("-").reverse().slice(0, 2).join("/");
+  function relativeDay(key) {
+    const today = dateKey(new Date(), tz);
+    return key === today ? "hoje" : key === addDays(today, 1) ? "amanhã" : key === addDays(today, -1) ? "ontem" : "";
+  }
+  function setHeader(start, days) {
+    const today = dateKey(new Date(), tz);
+    const rel = days === 1 ? relativeDay(start) : "";
+    const weekdayName = fmtDateLong(start).split(",")[0];
+    $("dayTitle").innerHTML = days === 1
+      ? `<span class="wd-long">${esc(weekdayName)}</span><span class="wd-short">${esc(WEEKDAYS_SHORT[weekday(start)].charAt(0) + WEEKDAYS_SHORT[weekday(start)].slice(1).toLowerCase())}</span>, ${ddmm(start)}`
+      : `${ddmm(start)} a ${ddmm(addDays(start, 6))}`;
+    $("dayBadge").hidden = !rel && !(days > 1 && today >= start && today <= addDays(start, 6));
+    $("dayBadge").textContent = days === 1 ? (rel.charAt(0).toUpperCase() + rel.slice(1)) : "Esta semana";
+    $("datePick").value = current;
+    const inRange = days === 1 ? start === today : today >= start && today <= addDays(start, 6);
+    $("goToday").hidden = inRange;
+    $("goToday").textContent = days === 1 ? "Voltar para hoje" : "Semana atual";
+    $("prev").setAttribute("aria-label", days === 1 ? "Dia anterior" : "Semana anterior");
+    $("next").setAttribute("aria-label", days === 1 ? "Próximo dia" : "Próxima semana");
+    $("summaryTitle").textContent = days === 1
+      ? (rel ? `Resumo de ${rel} — ${ddmm(start)}` : `Resumo de ${ddmm(start)}`)
+      : `Resumo da semana — ${ddmm(start)} a ${ddmm(addDays(start, 6))}`;
+  }
+  function setSummary(appts, blocks) {
+    const n = st => appts.filter(a => a.status === st).length;
+    $("sTotal").textContent = appts.filter(a => a.status !== "cancelled").length;
+    $("sDone").textContent = n("completed");
+    $("sCancelled").textContent = n("cancelled");
+    $("sNoShow").textContent = n("no_show");
+    $("sBlocks").textContent = blocks.length;
+  }
+  function resetSummary() { ["sTotal", "sDone", "sCancelled", "sNoShow", "sBlocks"].forEach(id => { $(id).textContent = "—"; }); }
+
   // ---------------------------------------------------------------- render dia
   async function renderDay() {
     const box = $("timeline");
     setState(box, "loading");
-    $("dayTitle").textContent = fmtDateLong(current) + (current === dateKey(new Date(), tz) ? " · Hoje" : "");
-    $("datePick").value = current;
+    setHeader(current, 1);
+    resetSummary();
     const h = hours.find(x => x.weekday === weekday(current));
     $("dayHours").textContent = h?.is_open ? `Expediente ${h.opens_at.slice(0, 5)} — ${h.closes_at.slice(0, 5)}${h.break_start ? ` · intervalo ${h.break_start.slice(0, 5)}–${h.break_end.slice(0, 5)}` : ""}` : "Barbearia fechada neste dia";
     // Dia especial (feriado/expediente diferente) prevalece sobre o horário semanal
@@ -67,10 +103,7 @@ function main({ supabase, shop, tz }) {
       return;
     }
     const all = dayData.appts;
-    $("sTotal").textContent = all.filter(a => a.status !== "cancelled").length;
-    $("sDone").textContent = all.filter(a => a.status === "completed").length;
-    $("sLost").textContent = `${all.filter(a => a.status === "cancelled").length} · ${all.filter(a => a.status === "no_show").length}`;
-    $("sBlocks").textContent = dayData.blocks.length;
+    setSummary(all, dayData.blocks);
 
     const showCancelled = $("showCancelled").checked;
     const items = [
@@ -106,17 +139,15 @@ function main({ supabase, shop, tz }) {
   async function renderWeek() {
     const grid = $("weekGrid");
     const start = weekStart(current);
-    $("dayTitle").textContent = `Semana de ${start.split("-").reverse().slice(0, 2).join("/")} a ${addDays(start, 6).split("-").reverse().slice(0, 2).join("/")}`;
-    $("dayHours").textContent = "Toque em um dia para ver os detalhes";
+    setHeader(start, 7);
+    resetSummary();
+    $("dayHours").textContent = "Toque em “Ver dia” para abrir um dia";
     setState(grid, "loading");
     let data;
     try { data = await fetchRange(start, 7); } catch (e) { setState(grid, "error", errorMessage(e), renderWeek); return; }
     const today = dateKey(new Date(), tz);
     const all = data.appts.filter(a => $("showCancelled").checked || a.status !== "cancelled");
-    $("sTotal").textContent = data.appts.filter(a => a.status !== "cancelled").length;
-    $("sDone").textContent = data.appts.filter(a => a.status === "completed").length;
-    $("sLost").textContent = `${data.appts.filter(a => a.status === "cancelled").length} · ${data.appts.filter(a => a.status === "no_show").length}`;
-    $("sBlocks").textContent = data.blocks.length;
+    setSummary(data.appts, data.blocks);
     grid.innerHTML = Array.from({ length: 7 }, (_, i) => {
       const k = addDays(start, i);
       const items = [
@@ -146,6 +177,8 @@ function main({ supabase, shop, tz }) {
   $("next").onclick = () => { current = addDays(current, view === "week" ? 7 : 1); render(); };
   $("goToday").onclick = () => { current = dateKey(new Date(), tz); render(); };
   $("datePick").onchange = e => { if (e.target.value) { current = e.target.value; render(); } };
+  // abre o calendário nativo ao tocar na data (o input transparente cobre o botão no iOS/Android)
+  $("datePick").addEventListener("click", e => { try { e.target.showPicker?.(); } catch { /* sem showPicker */ } });
   $("proFilter").onchange = render;
   $("showCancelled").onchange = render;
 

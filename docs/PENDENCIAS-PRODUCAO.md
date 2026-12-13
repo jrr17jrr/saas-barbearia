@@ -21,6 +21,32 @@ Conferir a qualquer momento: `npm run smoke` (somente leitura).
 
 ---
 
+## 2026-12-13 (tarde): chave VAPID, central de notificações e agenda
+
+### A. Migration 11: central de notificações (ação sua, uma vez)
+- **Motivo:** o sino 🔔 do painel lê `shop_notifications` (nova tabela, RLS por barbearia).
+  Sem a migration o painel funciona normalmente, mas o sino fica sem avisos.
+- **Onde:** Supabase → SQL Editor → colar `supabase/migrations/20261213000200_notification_center.sql` → Run.
+  Alternativa (com `npx supabase login` feito): `npm run prod:admin -- --apply-center-migration`.
+- **Resultado esperado:** "Success. No rows returned". Ela é idempotente (pode rodar de novo).
+  Os agendamentos/cancelamentos/remarcações dos últimos 30 dias já entram no sino.
+- **Verificar:** `npm run smoke` → "migration 11 aplicada" OK.
+
+### B. Chave VAPID
+- **Causa do erro no iPhone** (`applicationServerKey must contain a valid P-256 public key`):
+  o valor de `VAPID_PUBLIC_KEY` na Vercel tem o tamanho certo, mas **não é um ponto válido da
+  curva P-256** (colado errado/de outro par). Nenhum navegador aceita.
+- **Correção no código:** a chave pública entregue ao navegador agora é **derivada da
+  `VAPID_PRIVATE_KEY`** (sempre casa com a privada que assina o push). `VAPID_PUBLIC_KEY`
+  errada passa a ser só um aviso em `/api/push/health/` (`vapidProblems`).
+- **Ação sua só se o smoke apontar `VAPID_PRIVATE_KEY inválida`:** gere um par novo
+  (`npx web-push generate-vapid-keys`), cadastre os dois valores na Vercel (Production) e faça
+  Redeploy. Opcional: corrigir `VAPID_PUBLIC_KEY` na Vercel para a chave do mesmo par (some o aviso).
+- **Verificar:** `npm run smoke` → "chave VAPID válida (ponto P-256…)" OK; no celular,
+  Configurações → Ativar notificações → status "Notificações ativadas · Dispositivo registrado".
+
+---
+
 ## Push agora sai da Vercel (2026-12-13, mesmo padrão do VS Planner)
 
 ```

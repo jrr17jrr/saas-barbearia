@@ -34,6 +34,11 @@ const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'do
 const session = { access_token: fakeJwt, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user };
 
 let server, browser;
+const notifData = () => ({ unread: 2, items: [
+  { id: 11, kind: 'new_booking', title: 'Novo agendamento!', body: 'Junior agendou Corte para amanhã às 09:15.', url: `/agendamentos/?appointment=a1&date=${tomorrow}`, appointment_id: 'a1', created_at: new Date(Date.now() - 5 * 60000).toISOString(), read: false },
+  { id: 10, kind: 'cancellation', title: 'Agendamento cancelado', body: 'Maria cancelou Barba de hoje às 18:00.', url: `/agendamentos/?appointment=a2&date=${tomorrow}`, appointment_id: 'a2', created_at: new Date(Date.now() - 3 * 3600000).toISOString(), read: false },
+  { id: 9, kind: 'reschedule', title: 'Agendamento remarcado', body: 'Pedro <img src=x onerror=alert(1)> · Corte agora amanhã às 10:00.', url: 'https://evil.example/x', appointment_id: 'a3', created_at: '2026-12-01T12:00:00Z', read: true },
+] });
 const calls = [];
 
 function mockFor(page, { admin = false, publicData = publicShop(), override = null } = {}) {
@@ -61,6 +66,8 @@ function mockFor(page, { admin = false, publicData = publicShop(), override = nu
       case 'is_platform_admin': return ok(admin);
       case 'touch_last_seen': return ok(null);
       case 'save_push_subscription': return ok('s1');
+      case 'shop_notifications_list': return ok(notifData());
+      case 'shop_notifications_mark_read': return ok(1);
     }
     if (path.startsWith('/auth/v1/user')) return ok(user);
     if (path.startsWith('/auth/v1/logout')) return req.respond({ status: 204, headers: { 'access-control-allow-origin': '*' } });
@@ -96,6 +103,8 @@ async function newPage({ auth = false, admin = false, publicData, mobile = false
   page.errors = errors;
   return page;
 }
+// E2E_SHOTS=<pasta> salva capturas das telas principais para revisão visual
+const shot = (page, name) => process.env.E2E_SHOTS ? page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` }) : null;
 const clickText = async (page, sel, text) => {
   await page.waitForFunction((s, t) => [...document.querySelectorAll(s)].some(e => e.textContent.includes(t) && !e.disabled), { timeout: 8000 }, sel, text);
   await page.evaluate((s, t) => [...document.querySelectorAll(s)].find(e => e.textContent.includes(t) && !e.disabled).click(), sel, text);
@@ -599,5 +608,95 @@ test('recuperação de senha: login normal com sessão salva continua indo ao pa
   const page = await newPage({ auth: true });
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => location.pathname === '/dashboard/');
+  await page.close();
+});
+
+// ---- Central de notificações (sino) ----
+test('central de notificações: badge, lista, marcar lida/todas e abrir o agendamento', async () => {
+  const page = await newPage({ auth: true, mobile: true });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.getElementById('notifBadge') && !document.getElementById('notifBadge').hidden);
+  assert.equal(await page.$eval('#notifBadge', e => e.textContent), '2');
+  assert.match(await page.$eval('#notifBell', e => e.getAttribute('aria-label')), /2 não lidas/);
+  await page.click('#notifBell');
+  await page.waitForSelector('#notifPanel:not([hidden]) .notif-open');
+  assert.equal(await page.$$eval('.notif-item.unread', e => e.length), 2);
+  await shot(page, 'mobile-notificacoes');
+  assert.match(await page.$eval('#notifList', e => e.textContent), /Junior agendou Corte para amanhã às 09:15/);
+  assert.equal(await page.$('#notifList img'), null, 'texto do banco é escapado (sem XSS)');
+  // painel cabe na tela do celular, sem overflow horizontal
+  const box = await page.$eval('#notifPanel', e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+  assert.ok(box.l >= 0 && box.r <= box.w, JSON.stringify(box));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // marcar uma
+  let before = calls.length;
+  await page.click('.notif-mark[data-mark="10"]');
+  await page.waitForFunction(() => document.getElementById('notifBadge').textContent === '1');
+  const markCall = async from => { for (let i = 0; i < 50; i++) { const c = calls.slice(from).find(x => x.method === 'POST' && x.path.endsWith('/shop_notifications_mark_read')); if (c) return c; await new Promise(r => setTimeout(r, 50)); } return {}; };
+  assert.deepEqual((await markCall(before)).body, { p_shop_id: SHOP_ID, p_ids: [10] });
+  // marcar todas
+  before = calls.length;
+  await page.click('#notifReadAll');
+  await page.waitForFunction(() => document.getElementById('notifBadge').hidden);
+  assert.deepEqual((await markCall(before)).body, { p_shop_id: SHOP_ID });
+  // fechar pelo fundo e reabrir; tocar no aviso abre a agenda no agendamento certo
+  await page.click('#notifClose');
+  assert.equal(await page.$eval('#notifPanel', e => e.hidden), true);
+  await page.click('#notifBell');
+  await page.waitForSelector('#notifPanel:not([hidden]) .notif-open');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('.notif-open[data-id="11"]')]);
+  assert.equal(new URL(page.url()).pathname, '/agendamentos/');
+  await page.waitForSelector('.ui-modal', { timeout: 8000 });
+  assert.match(await page.$eval('.ui-modal', e => e.textContent), /Maria/, 'abriu os detalhes do agendamento a1');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('central de notificações: URL externa vinda do banco nunca é aberta', async () => {
+  const page = await newPage({ auth: true });
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.click('#notifBell');
+  await page.waitForSelector('.notif-open[data-id="9"]');
+  await shot(page, 'desktop-notificacoes');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('.notif-open[data-id="9"]')]);
+  assert.equal(new URL(page.url()).origin, BASE);
+  assert.equal(new URL(page.url()).pathname, '/agendamentos/');
+  await page.close();
+});
+
+// ---- Agenda: resumo deixa claro qual dia está sendo mostrado ----
+test('agenda: resumo identifica o dia (hoje/amanhã/data) e "Voltar para hoje" só aparece fora de hoje', async () => {
+  const page = await newPage({ auth: true, mobile: true });
+  await page.goto(`${BASE}/agendamentos/`, { waitUntil: 'networkidle0' });
+  const ddmm = k => k.split('-').reverse().slice(0, 2).join('/');
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const tmr = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+  const after = new Date(Date.parse(today + 'T12:00:00Z') + 2 * 86400000).toISOString().slice(0, 10);
+  const text = id => page.$eval(id, e => e.textContent.trim());
+  await page.waitForFunction(() => document.getElementById('sTotal').textContent !== '—');
+  assert.equal(await text('#summaryTitle'), `Resumo de hoje — ${ddmm(today)}`);
+  assert.equal(await page.$eval('#goToday', e => e.hidden), true);
+  assert.equal(await text('#dayBadge'), 'Hoje');
+  for (const id of ['#sTotal', '#sDone', '#sCancelled', '#sNoShow', '#sBlocks']) assert.match(await text(id), /^\d+$/);
+  await shot(page, 'mobile-agenda-hoje');
+  await page.click('#next');
+  await page.waitForFunction(t => document.getElementById('summaryTitle').textContent.includes(t), {}, ddmm(tmr));
+  assert.equal(await text('#summaryTitle'), `Resumo de amanhã — ${ddmm(tmr)}`);
+  await page.waitForFunction(() => !document.querySelector('#timeline .ui-spinner'));
+  await shot(page, 'mobile-agenda-amanha');
+  assert.equal(await page.$eval('#goToday', e => e.hidden), false);
+  await page.click('#next');
+  await page.waitForFunction(t => document.getElementById('summaryTitle').textContent === `Resumo de ${t}`, {}, ddmm(after));
+  assert.equal(await page.$eval('#dayBadge', e => e.hidden), true);
+  await page.click('#goToday');
+  await page.waitForFunction(t => document.getElementById('summaryTitle').textContent === `Resumo de hoje — ${t}`, {}, ddmm(today));
+  await page.click('#weekView');
+  await page.waitForFunction(() => /^Resumo da semana — \d\d\/\d\d a \d\d\/\d\d$/.test(document.getElementById('summaryTitle').textContent));
+  // data escolhida no calendário
+  await page.click('#todayView');
+  await page.$eval('#datePick', (e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }, after);
+  await page.waitForFunction(t => document.getElementById('summaryTitle').textContent === `Resumo de ${t}`, {}, ddmm(after));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sem overflow horizontal no celular');
+  assert.deepEqual(page.errors, []);
   await page.close();
 });
