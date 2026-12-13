@@ -8,6 +8,18 @@ additional_redirect_urls = [
   "http://localhost:4173/**",
   "http://127.0.0.1:4173/**"
 ]
+# Contas são criadas pelo DEV/proprietário (Edge Function admin-users): sem cadastro público.
+enable_signup = false
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+
+# Sessão longa: o usuário só sai por logout ou refresh token revogado.
+# "0" = desligado (Time-box user sessions / Inactivity timeout no Dashboard).
+# Referência para `supabase config diff`. NÃO usar `config push` (sobrescreve o Auth inteiro).
+[auth.sessions]
+timebox = "0"
+inactivity_timeout = "0"
 
 # As funções validam a autorização internamente:
 #  - push-dispatch: segredo interno guardado no Vault (header x-dispatch-secret)

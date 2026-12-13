@@ -13,10 +13,13 @@
     "check": "npm run lint && npm test && npm run build",
     "serve": "node scripts/serve.js",
     "icons": "node scripts/make-icons.js",
-    "smoke": "node scripts/smoke-prod.js"
+    "smoke": "node scripts/smoke-prod.js",
+    "prod:admin": "node scripts/prod-admin.js",
+    "homologacao": "node scripts/homologacao-prod.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",
+    "@supabase/supabase-js": "^2.95.0",
     "puppeteer-core": "^24.0.0"
   }
 }
