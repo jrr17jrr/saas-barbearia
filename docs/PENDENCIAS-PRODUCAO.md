@@ -21,6 +21,51 @@ Conferir a qualquer momento: `npm run smoke` (somente leitura).
 
 ---
 
+## Caminho rápido (2026-12-13): três comandos resolvem os itens 1 a 6
+
+Em 2026-12-13 o acesso foi tentado de novo e continua bloqueado: sem token do CLI e nenhum
+navegador conectado. Tudo o que depende de acesso administrativo virou script.
+
+```powershell
+# 1) login no Supabase CLI (abre o navegador; ação sua)
+npx supabase login
+
+# 2) publica a função push e roda, só lendo: secrets VAPID (só nomes), SQL de verificação,
+#    Security/Performance Advisor e as configurações de sessão/cadastro do Auth
+npm run prod:admin -- --deploy-push
+npm run smoke                      # esperado: 22/22
+
+# 3) homologação REAL ponta a ponta (cria "TESTE Homologação" + "TESTE Homologação B")
+$env:DEV_EMAIL="visionariodev@gmail.com"; $env:DEV_PASSWORD="<senha DEV>"
+$env:HOMOLOG_OWNER_EMAIL="<seu e-mail de teste, ex.: seuemail+teste@gmail.com>"
+npm run homologacao
+Remove-Item Env:DEV_PASSWORD
+```
+
+O `homologacao` testa, na produção:
+- **DEV:** login, listar, pesquisar, criar com conta, editar, membros e modo suporte;
+- **proprietário:** login, refresh de sessão, contexto, configurações, logo no Storage e a
+  garantia de que ele não muda o próprio plano;
+- **cadastros:** serviços (preço, duração, desativar), profissional com serviço associado,
+  horário da barbearia e individual com almoço, bloqueio e data fechada;
+- **disponibilidade:** site, chatbot e painel com a mesma resposta;
+- **agendamento:** site, Realtime, chatbot, deduplicação do cliente e conflito simultâneo;
+- **agenda:** manual, remarcar, cancelar, concluir e no-show;
+- **números:** clientes (visitas, gasto, última visita), financeiro e dashboard;
+- **planos e status:** Site, Chatbot e Completo; suspender, cancelar e reativar;
+- **isolamento:** a barbearia A não lê, edita, exclui, cria, agenda nem envia arquivos na B, e
+  não lê a Vision;
+- **notificações:** fila, Cron → pg_net → push-dispatch, lembrete sem duplicar e o push de teste.
+
+No fim, cancela o agendamento "TESTE HOMOLOGACAO A" da Vision e apaga a barbearia B. A barbearia A
+fica como **demo**, para testes manuais e para o push em aparelho. Para apagar tudo, rode
+`npm run homologacao -- --cleanup`.
+
+Se `prod:admin` mostrar o Auth diferente do esperado, ajuste no Dashboard (item 3). **Não** use
+`supabase config push`: ele sobrescreve o Auth inteiro.
+
+---
+
 ## 1. Republicar a Edge Function `push` e confirmar as chaves VAPID
 
 - **Motivo:** nesta versão, `GET /functions/v1/push` devolve a chave pública VAPID sem exigir login
