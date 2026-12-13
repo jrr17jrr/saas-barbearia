@@ -18,6 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const URL_ = 'https://idtvkslyyexwbqcgrozh.supabase.co';
+const APP = process.env.APP_URL || 'https://saas-barbearia-swart.vercel.app';
 const KEY = readFileSync(new URL('../supabase-client.js', import.meta.url), 'utf8').match(/SUPABASE_PUBLISHABLE_KEY = "([^"]+)"/)[1];
 const { DEV_EMAIL, DEV_PASSWORD, HOMOLOG_OWNER_EMAIL } = process.env;
 let OWNER_PASSWORD = process.env.HOMOLOG_OWNER_PASSWORD || '';
@@ -438,7 +439,7 @@ if (remLocal.slice(0, 10) === TODAY) {
     return !!apRem.id;
   });
 }
-await check('Cron → pg_net → push-dispatch processa a fila (nada fica pendente) — até 3 min', async () => {
+await check('Cron → pg_net → Vercel /api/push/dispatch/ processa a fila (nada fica pendente) — até 3 min', async () => {
   let r = [];
   for (let i = 0; i < 36; i++) {
     r = val(await dev.from('notification_outbox').select('kind,status,attempts,last_error').eq('barbershop_id', A));
@@ -457,9 +458,9 @@ if (apRem) await check('lembrete gerado uma única vez (sem duplicado)', async (
   const r = val(await dev.from('notification_outbox').select('id').eq('appointment_id', apRem.id).eq('kind', 'reminder'));
   return r.length === 1 || `${r.length} lembretes`;
 });
-await check('botão "notificação de teste" (Edge Function push)', async () => {
+await check('botão "notificação de teste" (Vercel /api/push/test/)', async () => {
   const { data: { session } } = await owner.auth.getSession();
-  const r = await fetch(`${URL_}/functions/v1/push`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'test', shop_id: A }) });
+  const r = await fetch(`${APP}/api/push/test/`, { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ shop_id: A }) });
   const j = await r.json().catch(() => ({}));
   console.log(`       resposta: HTTP ${r.status} ${JSON.stringify(j).slice(0, 120)} (sem aparelho inscrito, 0 envios é o esperado)`);
   return r.status < 500 || `HTTP ${r.status}`;

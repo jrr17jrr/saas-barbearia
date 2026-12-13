@@ -62,24 +62,55 @@ await check('Migration 02: anon NÃO lê owner_email/admin_notes de barbershops'
   const r = await rest('barbershops?select=owner_email,admin_notes&limit=1');
   return r.ok ? 'anon lê colunas privadas de barbershops' : true;
 });
-await check('Edge Function push-dispatch: sem segredo → 401', async () => {
-  const r = await fetch(`${URL_}/functions/v1/push-dispatch`, { method: 'POST', headers: H, body: '{}' });
-  return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
-});
 await check('Edge Function admin-users: sem login → 401', async () => {
   const r = await fetch(`${URL_}/functions/v1/admin-users`, { method: 'POST', headers: H, body: '{"action":"create_shop"}' });
   return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
 });
-await check('Edge Function push: POST sem login → 401', async () => {
-  const r = await fetch(`${URL_}/functions/v1/push`, { method: 'POST', headers: H, body: '{"action":"test"}' });
-  return r.status === 401 ? true : `HTTP ${r.status} (404 = função não publicada)`;
+// Push no padrão VS Planner: envio pela Vercel (rotas /api/push/*), VAPID nas variáveis da Vercel.
+await check('Fluxo antigo desativado: Edge Functions push e push-dispatch removidas do Supabase', async () => {
+  const [a, b] = await Promise.all([fetch(`${URL_}/functions/v1/push`, { headers: H }), fetch(`${URL_}/functions/v1/push-dispatch`, { method: 'POST', headers: H, body: '{}' })]);
+  return a.status === 404 && b.status === 404 ? true : `push → HTTP ${a.status}, push-dispatch → HTTP ${b.status} (apague: npx supabase functions delete push / push-dispatch)`;
 });
-await check('Push: secrets VAPID configurados (GET /push devolve a chave pública)', async () => {
-  const r = await fetch(`${URL_}/functions/v1/push`, { headers: H });
-  if (r.status === 401) return 'versão antiga da função push publicada: rode o deploy de push (docs/PENDENCIAS-PRODUCAO.md)';
-  if (r.status === 503) return 'VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configurados nos Secrets';
+await check('Vercel /api/push/dispatch/: sem segredo → 401', async () => {
+  const r = await fetch(`${APP}/api/push/dispatch/`, { method: 'POST', body: '{}', redirect: 'manual' });
+  return r.status === 401 ? true : `HTTP ${r.status} (404 = rotas /api da Vercel não publicadas)`;
+});
+await check('Vercel /api/push/test/: sem login → 401', async () => {
+  const r = await fetch(`${APP}/api/push/test/`, { method: 'POST', body: '{"shop_id":"x"}', headers: { 'Content-Type': 'application/json' }, redirect: 'manual' });
+  return r.status === 401 ? true : `HTTP ${r.status}`;
+});
+await check('Vercel: VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY configuradas (GET /api/push/public-key/)', async () => {
+  const r = await fetch(`${APP}/api/push/public-key/`, { redirect: 'manual' });
+  if (r.status === 503) return 'VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não cadastradas nas variáveis de ambiente da Vercel (Production) ou deploy anterior ao cadastro';
   const j = await r.json().catch(() => ({}));
   return r.ok && typeof j.publicKey === 'string' && j.publicKey.length > 60 ? true : `HTTP ${r.status}`;
+});
+let pushHealth = null;
+const health = async () => (pushHealth ??= await (await fetch(`${APP}/api/push/health/`, { redirect: 'manual' })).json().catch(() => ({})));
+await check('Vercel: SUPABASE_SERVICE_ROLE_KEY configurada (dispatcher lê fila e inscrições)', async () => {
+  const h = await health();
+  return h.serviceRole === true ? true : 'SUPABASE_SERVICE_ROLE_KEY não cadastrada nas variáveis de ambiente da Vercel (Production)';
+});
+await check('Supabase: migration 10 aplicada (pg_net acorda /api/push/dispatch/ da Vercel) + segredo no Vault', async () => {
+  const h = await health();
+  if (!h.serviceRole) return 'sem SUPABASE_SERVICE_ROLE_KEY na Vercel não dá para conferir';
+  if (!h.database?.ok) return h.database?.error === 'migration_10_pending' ? 'migration 20261213000100_push_via_vercel.sql pendente no Supabase' : `banco: ${h.database?.error}`;
+  if (!h.database.targetsVercel) return `pg_net aponta para ${h.database.dispatchTarget}`;
+  return h.database.secretPresent ? true : 'segredo barbersaas_dispatch_secret ausente no Vault';
+});
+await check('Cron: barbersaas-notifications e barbersaas-maintenance ativos, sem falhas na última hora', async () => {
+  const h = await health();
+  if (!h.database?.ok) return 'depende da verificação anterior';
+  const jobs = Object.fromEntries((h.database.jobs || []).map(j => [j.name, j.active]));
+  if (!jobs['barbersaas-notifications'] || !jobs['barbersaas-maintenance']) return `jobs: ${JSON.stringify(h.database.jobs)}`;
+  return h.database.cronFailures1h ? `${h.database.cronFailures1h} execução(ões) com falha na última hora` : true;
+});
+await check('Fila: nada pendente há mais de 10 min e dispatcher respondendo 200', async () => {
+  const h = await health();
+  if (!h.database?.ok) return 'depende da verificação anterior';
+  if ((h.database.oldestPendingMinutes ?? 0) > 10) return `${h.database.pendingDue} evento(s) pendente(s), o mais antigo há ${h.database.oldestPendingMinutes} min`;
+  const last = (h.database.httpLast || [])[0];
+  return last === undefined || last === 200 ? true : `última resposta do dispatcher: HTTP ${last} (401 = segredo; 503 = VAPID/service role; 404 = rota /api ausente)`;
 });
 await check('Auth: cadastro público desativado (contas só pelo DEV/proprietário)', async () => {
   const j = await (await fetch(`${URL_}/auth/v1/settings`, { headers: H })).json();

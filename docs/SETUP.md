@@ -4,7 +4,8 @@
 - **Frontend**: HTML/CSS/JS puro (ES modules), hospedado na Vercel. `npm run build` copia só os arquivos públicos para `dist/`.
 - **Banco**: Supabase Postgres com RLS em todas as tabelas. Migrations em `supabase/migrations/`.
 - **Regras de negócio críticas no banco**: motor único de disponibilidade (`private.compute_slots`), reservas com lock por profissional + exclusion constraint (`appointments_no_overlap`), feature gating por plano (`private.plan_has`).
-- **Edge Functions** (`supabase/functions/`): `push-dispatch`, `push`, `admin-users`.
+- **Edge Function** (`supabase/functions/`): `admin-users`.
+- **Vercel Functions** (`api/push/`): `dispatch` (fila → Web Push), `test`, `public-key`, `health`.
 - **Cron (pg_cron)**: envio de notificações/lembretes e manutenção diária.
 
 > Pendências reais de produção (com comandos exatos): [`docs/PENDENCIAS-PRODUCAO.md`](PENDENCIAS-PRODUCAO.md).
@@ -28,23 +29,27 @@ npx supabase db push
 As migrations são idempotentes e foram testadas sobre a reconstrução do schema atual (`tests/sql/baseline_existing.sql`).
 Elas preservam as barbearias, serviços e horários existentes.
 
-### 3. Gerar as chaves VAPID e configurar os segredos das Edge Functions
-```bash
-npx web-push generate-vapid-keys
-npx supabase secrets set VAPID_PUBLIC_KEY="<publicKey>" VAPID_PRIVATE_KEY="<privateKey>" VAPID_SUBJECT="mailto:visionariodev@gmail.com"
-# opcional (padrões já corretos):
-npx supabase secrets set APP_URL="https://saas-barbearia-swart.vercel.app"
-```
-`SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` são fornecidas automaticamente pelo Supabase às Edge Functions.
-A chave privada VAPID **nunca** vai para o repositório nem para o navegador. A pública é entregue ao navegador pela função `push`.
+### 3. Variáveis de ambiente da Vercel (push, padrão VS Planner)
+O Web Push é assinado e enviado pela própria aplicação (rotas `api/push/*` na Vercel). Em
+Vercel → Settings → Environment Variables (Production):
 
-### 4. Publicar as Edge Functions
+| Nome | Valor |
+|---|---|
+| `VAPID_PUBLIC_KEY` | chave pública VAPID (`npx web-push generate-vapid-keys`) |
+| `VAPID_PRIVATE_KEY` | chave privada do mesmo par (Sensitive) |
+| `VAPID_SUBJECT` | `mailto:visionariodev@gmail.com` (opcional) |
+| `SUPABASE_SERVICE_ROLE_KEY` | chave `service_role` ou `sb_secret_...` do projeto (Sensitive) |
+| `CRON_SECRET` | opcional: ≥ 32 caracteres, para chamar `/api/push/dispatch/` manualmente |
+
+Depois, **Redeploy**. A chave privada VAPID e a service role **nunca** vão para o repositório nem
+para o navegador: `api/` fica fora do `dist/`. A chave pública vai ao navegador por
+`GET /api/push/public-key/`.
+
+### 4. Publicar a Edge Function de contas
 ```bash
-npx supabase functions deploy push-dispatch --no-verify-jwt
-npx supabase functions deploy push --no-verify-jwt
 npx supabase functions deploy admin-users --no-verify-jwt
 ```
-(`--no-verify-jwt` porque cada função valida a autorização internamente: segredo do Vault ou `auth.getUser()`.)
+(`--no-verify-jwt` porque a função valida a autorização internamente com `auth.getUser()`.)
 
 ### 5. Auth (Dashboard → Authentication → URL Configuration)
 - **Site URL**: `https://saas-barbearia-swart.vercel.app`
@@ -84,10 +89,10 @@ Somente status **Concluído** entra no faturamento. **Cancelado** e **Faltou** n
 ## Cron jobs
 | Nome | Frequência | O que faz | Impacto |
 |---|---|---|---|
-| `barbersaas-notifications` | a cada minuto | `private.run_notification_cycle()`: gera lembretes devidos (idempotente via `reminder_sent_at` + `dedupe_key`) e, **somente se houver pendências**, chama a Edge Function `push-dispatch` via `pg_net` | Consulta leve por índice parcial; nenhuma chamada HTTP quando não há nada para enviar |
+| `barbersaas-notifications` | a cada minuto | `private.run_notification_cycle()`: gera lembretes devidos (idempotente via `reminder_sent_at` + `dedupe_key`) e, **somente se houver pendências**, chama `POST {app_url}/api/push/dispatch/` (Vercel) via `pg_net` | Consulta leve por índice parcial; nenhuma chamada HTTP quando não há nada para enviar |
 | `barbersaas-maintenance` | diário 06:17 UTC (03:17 BRT) | `private.maintenance()`: remove subscriptions com 5+ falhas ou sem uso há 120 dias, limpa rate-limit (>2 dias) e outbox (>30 dias) | Limpeza de dados técnicos |
 
-O segredo usado pelo Cron para chamar a Edge Function é gerado aleatoriamente pela migration e fica no **Vault** (`barbersaas_dispatch_secret`). Não há segredo em SQL nem no repositório.
+O segredo usado pelo Cron para chamar a rota da Vercel (header `Authorization: Bearer`) é gerado aleatoriamente pela migration e fica no **Vault** (`barbersaas_dispatch_secret`). Não há segredo em SQL nem no repositório.
 
 Desativar:
 ```sql

@@ -1,6 +1,6 @@
 # Pendências de produção — BarberSaaS
 
-Atualizado em **2026-12-12**. Aqui ficam só as ações que o assistente **não conseguiu executar**:
+Atualizado em **2026-12-13**. Aqui ficam só as ações que o assistente **não conseguiu executar**:
 nesta sessão não havia token do Supabase CLI (`AccessTokenRequiredError`) nem extensão do Chrome
 conectada. Por isso não houve acesso ao Dashboard, ao SQL Editor, aos Secrets nem ao login DEV.
 
@@ -10,7 +10,7 @@ conectada. Por isso não houve acesso ao Dashboard, ao SQL Editor, aos Secrets n
 |---|---|
 | `npm run smoke` | 21/22. A única falha é o item 1 abaixo |
 | Migrations 07, 08 e 09 | Aplicadas: RPCs existem, recusam anon e o site/chatbot funciona sem erro de enum |
-| Edge Functions `admin-users`, `push`, `push-dispatch` | Publicadas: sem login/segredo → 401 |
+| Edge Function `admin-users` | Publicada: sem login → 401 (push saiu das Edge Functions em 2026-12-13) |
 | Vercel | Publicado o commit `4f6d817` (= `main` antes desta sessão) |
 | Disponibilidade (`get_available_slots`) | Datas passadas sem horários; horários ocupados somem, considerando a duração |
 | **Conflito real** | 2 reservas simultâneas (site + chatbot) no mesmo horário: 1 gravada, 1 `SLOT_UNAVAILABLE` |
@@ -21,29 +21,74 @@ Conferir a qualquer momento: `npm run smoke` (somente leitura).
 
 ---
 
-## Situação em 2026-12-13 (depois da republicação da `push`)
+## Push agora sai da Vercel (2026-12-13, mesmo padrão do VS Planner)
 
-`npm run smoke` → **21/23**. As duas falhas são de configuração, não de código:
+```
+agendamento → notification_outbox (Supabase) → pg_cron (1/min) + pg_net (na hora)
+  → POST https://saas-barbearia-swart.vercel.app/api/push/dispatch/   (Authorization: Bearer <segredo do Vault>)
+  → Web Push assinado com as chaves VAPID das variáveis da VERCEL → PWA (Android / iPhone instalado)
+```
 
-1. **VAPID não configurado.** A função `push` nova responde `GET /push` → `503 vapid_not_configured`.
-   Ela só funciona com `VAPID_PUBLIC_KEY` **e** `VAPID_PRIVATE_KEY` presentes, então ao menos uma
-   está ausente (ou com outro nome) nos Secrets das Edge Functions. `VAPID_SUBJECT` tem valor
-   padrão no código, mas convém defini-lo. Enquanto isso, nenhum push é enviado e a fila
-   (`notification_outbox`) acumula pendências.
-   ```powershell
-   npx supabase secrets list --project-ref idtvkslyyexwbqcgrozh   # conferir os nomes exatos
-   npx web-push generate-vapid-keys                               # só se faltar alguma
-   npx supabase secrets set --project-ref idtvkslyyexwbqcgrozh VAPID_PUBLIC_KEY="<Public Key>" VAPID_PRIVATE_KEY="<Private Key>" VAPID_SUBJECT="mailto:visionariodev@gmail.com"
-   ```
-   Ou pelo Dashboard: **Edge Functions → Secrets** → Add new secret, com os três nomes exatamente
-   assim. Não é preciso republicar: as funções leem os secrets novos sozinhas (em até ~1 min).
-2. **Cadastro público LIGADO.** `GET /auth/v1/settings` → `disable_signup: false`. Corrigir em
-   Dashboard → **Authentication → Sign In / Providers → Email** → desligar
-   **Allow new users to sign up** → Save. O app não usa cadastro público: as contas são criadas
-   pela Edge Function `admin-users` (API admin), que continua funcionando.
+- **Supabase:** fila, inscrições, preferências, deduplicação, retry/backoff, Cron, Vault e o
+  isolamento por barbearia (`dispatch_targets`). Não guarda mais VAPID.
+- **Vercel:** `api/push/dispatch.js` (fila), `api/push/test.js` (botão de teste),
+  `api/push/public-key.js` (chave pública) e `api/push/health.js` (diagnóstico sem segredos).
+- **Removido:** Edge Functions `push` e `push-dispatch` (código apagado do repositório) e o uso
+  de Secrets VAPID no Supabase. `admin-users` continua como Edge Function (não é push).
 
-Time-box e Inactivity timeout não aparecem em nenhuma API pública. Conferir em
-**Authentication → Sessions** (os dois em 0).
+### P1. Variáveis de ambiente na Vercel (ação sua)
+
+- **Onde:** Vercel → projeto `saas-barbearia` → Settings → Environment Variables → ambiente
+  **Production** (marque também Preview se quiser testar em preview).
+- **Variáveis:**
+
+  | Nome | Valor | Segredo? |
+  |---|---|---|
+  | `VAPID_PUBLIC_KEY` | "Public Key" do par VAPID | não (vai para o navegador) |
+  | `VAPID_PRIVATE_KEY` | "Private Key" do mesmo par | **sim**, marque como Sensitive |
+  | `VAPID_SUBJECT` | `mailto:visionariodev@gmail.com` | não (opcional; esse é o padrão) |
+  | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → `service_role` (legada) ou uma chave `sb_secret_...` | **sim**, Sensitive |
+
+- **Par VAPID:** se você já tem um par (do Supabase ou do VS Planner deste projeto), reutilize; se
+  não tiver, gere um no seu terminal (a chave privada não pode passar pelo chat):
+  ```powershell
+  npx web-push generate-vapid-keys
+  ```
+  Trocar o par depois invalida as inscrições atuais (cada aparelho só precisa tocar em
+  "Ativar notificações" de novo).
+- **Depois de salvar:** Vercel → Deployments → último deploy de Production → **Redeploy**
+  (variáveis novas só valem em deploys novos).
+- **Como verificar:** `npm run smoke` → "VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY configuradas" e
+  "SUPABASE_SERVICE_ROLE_KEY configurada" em OK. Ou abra
+  `https://saas-barbearia-swart.vercel.app/api/push/health/`: `vapid` e `serviceRole` = `true`.
+
+### P2. Migration 10 no Supabase (ação sua, uma vez)
+
+- **Arquivo:** `supabase/migrations/20261213000100_push_via_vercel.sql` (idempotente). Faz o pg_net
+  chamar a Vercel em vez da Edge Function e cria `dispatch_status`/`dispatch_configure`
+  (somente service_role). Não toca em dados.
+- **Onde:** Dashboard → SQL Editor → colar o arquivo inteiro → Run. Ou, com o CLI logado:
+  `npm run prod:admin -- --apply-push-migration`.
+- **Resultado esperado:** "Success. No rows returned" (ou uma linha vazia do `wake_dispatcher`).
+- **Como verificar:** `npm run smoke` → "migration 10 aplicada" e "Cron ... ativos" em OK.
+
+### P3. Apagar as Edge Functions antigas `push` e `push-dispatch` (ação sua)
+
+- **Motivo:** o código saiu do repositório e nada mais as chama; apagar evita duas arquiteturas.
+- **Onde:** Dashboard → Edge Functions → `push` → Delete; idem `push-dispatch`. Ou:
+  `npx supabase functions delete push --project-ref idtvkslyyexwbqcgrozh` e o mesmo para
+  `push-dispatch` (ou `npm run prod:admin -- --remove-legacy-push`).
+- **Opcional:** os Secrets `VAPID_*` das Edge Functions, se existirem, podem ser apagados.
+- **Como verificar:** `npm run smoke` → "Fluxo antigo desativado" em OK.
+
+### Também pendentes (configuração do Auth)
+
+- **Cadastro público LIGADO.** `GET /auth/v1/settings` → `disable_signup: false`. Corrigir em
+  Dashboard → **Authentication → Sign In / Providers → Email** → desligar
+  **Allow new users to sign up** → Save. O app não usa cadastro público: as contas são criadas
+  pela Edge Function `admin-users` (API admin), que continua funcionando.
+- Time-box e Inactivity timeout não aparecem em nenhuma API pública. Conferir em
+  **Authentication → Sessions** (os dois em 0).
 
 ## Caminho rápido (2026-12-13): três comandos resolvem os itens 1 a 6
 
@@ -54,10 +99,10 @@ navegador conectado. Tudo o que depende de acesso administrativo virou script.
 # 1) login no Supabase CLI (abre o navegador; ação sua)
 npx supabase login
 
-# 2) publica a função push e roda, só lendo: secrets VAPID (só nomes), SQL de verificação,
-#    Security/Performance Advisor e as configurações de sessão/cadastro do Auth
-npm run prod:admin -- --deploy-push
-npm run smoke                      # esperado: 23/23
+# 2) aplica a migration 10, apaga as Edge Functions antigas de push e roda, só lendo: SQL de
+#    verificação, Security/Performance Advisor e as configurações de sessão/cadastro do Auth
+npm run prod:admin -- --apply-push-migration --remove-legacy-push
+npm run smoke                      # esperado: tudo OK
 
 # 3) homologação REAL ponta a ponta (cria "TESTE Homologação" + "TESTE Homologação B")
 $env:DEV_EMAIL="visionariodev@gmail.com"; $env:DEV_PASSWORD="<senha DEV>"
@@ -79,7 +124,7 @@ O `homologacao` testa, na produção:
 - **planos e status:** Site, Chatbot e Completo; suspender, cancelar e reativar;
 - **isolamento:** a barbearia A não lê, edita, exclui, cria, agenda nem envia arquivos na B, e
   não lê a Vision;
-- **notificações:** fila, Cron → pg_net → push-dispatch, lembrete sem duplicar e o push de teste.
+- **notificações:** fila, Cron → pg_net → Vercel `/api/push/dispatch/`, lembrete sem duplicar e o push de teste.
 
 No fim, cancela o agendamento "TESTE HOMOLOGACAO A" da Vision e apaga a barbearia B. A barbearia A
 fica como **demo**, para testes manuais e para o push em aparelho. Para apagar tudo, rode
@@ -90,34 +135,11 @@ Se `prod:admin` mostrar o Auth diferente do esperado, ajuste no Dashboard (item 
 
 ---
 
-## 1. Republicar a Edge Function `push` e confirmar as chaves VAPID
+## 1. Push via Vercel
 
-- **Motivo:** nesta versão, `GET /functions/v1/push` devolve a chave pública VAPID sem exigir login
-  (ela não é segredo). Isso permite ao smoke confirmar se `VAPID_PUBLIC_KEY` e
-  `VAPID_PRIVATE_KEY` estão configurados. A versão publicada ainda exige login, então o
-  assistente não consegue saber se os secrets existem.
-- **O que já está pronto:** o código da função na `main`, o fluxo inteiro outbox → pg_cron/pg_net →
-  `push-dispatch` → Web Push, deduplicação, retry/backoff e a limpeza de inscrições inválidas,
-  tudo coberto pelos testes de banco.
-- **O que falta:** fazer o deploy e, se os secrets não existirem, criá-los.
-- **Onde:** PowerShell, na pasta do projeto.
-- **Comandos:**
-  ```powershell
-  npx supabase login
-  npx supabase functions deploy push --project-ref idtvkslyyexwbqcgrozh --no-verify-jwt
-  npx supabase secrets list --project-ref idtvkslyyexwbqcgrozh
-  ```
-  Se `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` **não** aparecerem na lista:
-  ```powershell
-  npx web-push generate-vapid-keys
-  npx supabase secrets set --project-ref idtvkslyyexwbqcgrozh VAPID_PUBLIC_KEY="<Public Key>" VAPID_PRIVATE_KEY="<Private Key>" VAPID_SUBJECT="mailto:visionariodev@gmail.com"
-  ```
-  Nunca salve a chave privada em arquivo, no GitHub ou no frontend. Ela vai só para os Secrets.
-  Não troque chaves que já existem: isso invalida todas as inscrições push atuais (o app recria
-  a inscrição sozinho, mas cada aparelho precisa abrir o app de novo).
-- **Resultado esperado:** `Deployed Functions on project idtvkslyyexwbqcgrozh: push`.
-- **Como verificar:** `npm run smoke` → `22/22`, com a linha
-  "Push: secrets VAPID configurados (GET /push devolve a chave pública)" em `OK`.
+Ver **P1, P2 e P3** no topo deste arquivo. A ordem não quebra nada: sem as variáveis, a rota
+responde 503 e a fila espera (retry com backoff, até 5 tentativas por evento); sem a migration 10,
+o banco ainda chama a Edge Function antiga, que também responde 503.
 
 ## 2. Rodar a verificação do banco (Cron, Vault, Realtime, Storage, RLS)
 
@@ -127,7 +149,7 @@ Se `prod:admin` mostrar o Auth diferente do esperado, ajuste no Dashboard (item 
   colar o arquivo inteiro → **Run**.
 - **Resultado esperado:** todas as linhas com `ok = true`. O que cada uma significa:
   - `cron barbersaas-notifications` / `barbersaas-maintenance`: os Crons estão ativos;
-  - `vault: barbersaas_dispatch_secret`: existe o segredo que o Cron usa para chamar `push-dispatch`;
+  - `vault: barbersaas_dispatch_secret`: existe o segredo que o Cron usa para chamar `/api/push/dispatch/` na Vercel;
   - `pg_net: respostas recentes`: `200` = envio OK; **`503 vapid_not_configured` = falta o item 1**;
   - `notification_outbox sem pendências antigas`: a fila está andando;
   - `realtime`, `storage`, `RLS`, `SECURITY DEFINER`, `anon executa só RPCs públicas`.

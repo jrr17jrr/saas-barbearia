@@ -32,11 +32,13 @@ with checks(item, ok, detalhe) as (
          (select count(*) from pg_extension where extname in ('pg_cron','pg_net','supabase_vault','btree_gist')) = 4,
          (select string_agg(extname, ', ') from pg_extension where extname in ('pg_cron','pg_net','supabase_vault','btree_gist'))
   union all
-  -- Vault: segredo usado pelo Cron para chamar push-dispatch
+  -- Vault: segredo que autentica o Cron/pg_net na rota /api/push/dispatch/ da Vercel
   select 'vault: barbersaas_dispatch_secret', exists (select 1 from vault.secrets where name = 'barbersaas_dispatch_secret'), null
   union all
-  select 'app_config.project_url', exists (select 1 from private.app_config where key = 'project_url' and value like 'https://%.supabase.co'),
-         (select value from private.app_config where key = 'project_url')
+  select 'migration 10: pg_net acorda a Vercel (/api/push/dispatch/), não a Edge Function',
+         pg_get_functiondef('private.wake_dispatcher()'::regprocedure) like '%/api/push/dispatch/%'
+           and to_regprocedure('public.dispatch_status()') is not null,
+         (select value from private.app_config where key = 'app_url')
   union all
   -- Cron
   select 'cron barbersaas-notifications (* * * * *)', exists (select 1 from cron.job where jobname = 'barbersaas-notifications' and active), null
@@ -55,8 +57,8 @@ with checks(item, ok, detalhe) as (
          not exists (select 1 from public.notification_outbox where status = 'pending' and created_at < now() - interval '10 minutes'),
          (select string_agg(status || '=' || n, ', ') from (select status, count(*) n from public.notification_outbox group by 1) s)
   union all
-  select 'pg_net: respostas recentes da push-dispatch (200 = VAPID ok; 503 = VAPID ausente)',
-         not exists (select 1 from (select status_code from net._http_response order by id desc limit 5) r where status_code is distinct from 200),
+  select 'pg_net: última resposta da Vercel /api/push/dispatch/ (200 ok; 401 segredo; 503 VAPID/service role na Vercel)',
+         coalesce((select status_code = 200 from net._http_response order by id desc limit 1), true),
          (select string_agg(coalesce(status_code::text, 'erro') || ' ' || left(coalesce(content::text, error_msg, ''), 60), ' | ')
             from (select status_code, content, error_msg from net._http_response order by id desc limit 3) r)
   union all

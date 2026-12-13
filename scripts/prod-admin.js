@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Verificação ADMINISTRATIVA da produção pelo Supabase CLI (exige `npx supabase login`).
-// Somente leitura, exceto com --deploy-push (publica a Edge Function `push` da main).
+// Somente leitura, exceto com as opções abaixo.
 //
-//   npm run prod:admin                 # secrets (só nomes), SQL de verificação, advisors, Auth
-//   npm run prod:admin -- --deploy-push
+//   npm run prod:admin                         # SQL de verificação, advisors, Auth
+//   npm run prod:admin -- --apply-push-migration   # aplica a migration 10 (push via Vercel)
+//   npm run prod:admin -- --remove-legacy-push     # apaga as Edge Functions push e push-dispatch (fluxo antigo)
 //
-// Nunca imprime valor de secret: de `secrets list` só usa os NOMES.
+// O push agora sai da Vercel (rotas /api/push/*): as chaves VAPID ficam nas variáveis de
+// ambiente da Vercel, não nos Secrets do Supabase. Nunca imprime valor de segredo.
 import { spawnSync } from 'node:child_process';
 
 const REF = process.env.SUPABASE_PROJECT_REF || 'idtvkslyyexwbqcgrozh';
@@ -43,20 +45,23 @@ if (!who.ok) {
 }
 mark(who.out.includes(REF), `projeto ${REF} visível para a conta logada`);
 
-if (args.has('--deploy-push')) {
-  section('Deploy da Edge Function push');
-  const d = sb(`functions deploy push --project-ref ${REF} --no-verify-jwt`);
-  mark(d.ok, `push publicada ${d.ok ? '' : d.err.slice(0, 200)}`);
+const PUSH_MIGRATION = 'supabase/migrations/20261213000100_push_via_vercel.sql';
+if (args.has('--apply-push-migration')) {
+  section('Migration 10: push via Vercel');
+  const m = sb(`db query --remote=${REF} -f ${PUSH_MIGRATION}`);
+  mark(m.ok, `migration 10 aplicada ${m.ok ? '' : m.err.slice(0, 300)}`);
+  if (m.ok) {
+    const r = sb(`migration repair --status applied 20261213000100 --project-ref ${REF}`, { quiet: true });
+    console.log(`   histórico de migrations: ${r.ok ? 'registrado' : 'não registrado (rode depois: npx supabase migration repair --status applied 20261213000100 --linked)'}`);
+  }
 }
-
-section('Secrets das Edge Functions (somente nomes)');
-const sec = sb(`secrets list --project-ref ${REF} --output-format json`);
-const names = new Set();
-if (sec.ok) {
-  for (const r of rowsOf(sec.out) || []) if (r && typeof r.name === 'string') names.add(r.name);
-  if (!names.size) for (const m of sec.out.matchAll(/\b(VAPID_[A-Z_]+)\b/g)) names.add(m[1]);
+if (args.has('--remove-legacy-push')) {
+  section('Fluxo antigo: Edge Functions push e push-dispatch');
+  for (const fn of ['push', 'push-dispatch']) {
+    const d = sb(`functions delete ${fn} --project-ref ${REF}`, { quiet: true });
+    mark(d.ok || /not found|404/i.test(d.err), `Edge Function ${fn} removida`);
+  }
 }
-for (const n of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT']) mark(names.has(n), `secret ${n} configurado`);
 
 section('SQL de verificação (supabase/manual/01_verificacao_producao.sql, read-only)');
 const q = sb(`db query --remote=${REF} --read-only -f supabase/manual/01_verificacao_producao.sql --output-format json`);
