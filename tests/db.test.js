@@ -610,3 +610,21 @@ test('fila e entregas: anon/dono não acessam; admin lê a fila para diagnóstic
   assert.ok(adm.rows[0].c > 0);
   await expectError(as(db, { role: 'authenticated', uid: ownerA }, tx => tx.query(`select public.dispatch_record_delivery(1, gen_random_uuid(), true, false)`)), /permission denied/);
 });
+
+test('migration 10 (push via Vercel): dispatch_status/dispatch_configure só para service_role', async () => {
+  for (const ctx of [{ role: 'anon' }, { role: 'authenticated', uid: ownerA }, { role: 'authenticated', uid: adminId }]) {
+    await expectError(as(db, ctx, tx => tx.query('select public.dispatch_status()')), /permission denied/);
+    await expectError(as(db, ctx, tx => tx.query(`select public.dispatch_configure('https://evil.example')`)), /permission denied/);
+  }
+  const s = (await db.query('select public.dispatch_status() s')).rows[0].s;
+  assert.equal(s.app_url, 'https://saas-barbearia-swart.vercel.app');
+  assert.equal(s.dispatch_target, 'https://saas-barbearia-swart.vercel.app/api/push/dispatch/');
+  assert.equal(typeof s.pending_due, 'number');
+  assert.ok(!JSON.stringify(s).includes('endpoint'));
+  await expectError(db.query(`select public.dispatch_configure('http://inseguro.example')`), /INVALID_URL/);
+  await expectError(db.query(`select public.dispatch_configure('https://x.example/caminho?a=1')`), /INVALID_URL/);
+  assert.deepEqual((await db.query(`select public.dispatch_configure('https://saas-barbearia-swart.vercel.app') r`)).rows[0].r, { app_url: 'ok' });
+  const wake = (await db.query(`select pg_get_functiondef('private.wake_dispatcher()'::regprocedure) d`)).rows[0].d;
+  assert.match(wake, /\/api\/push\/dispatch\//);
+  assert.doesNotMatch(wake, /functions\/v1/);
+});

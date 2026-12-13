@@ -39,6 +39,7 @@ const calls = [];
 function mockFor(page, { admin = false, publicData = publicShop(), override = null } = {}) {
   return async req => {
     const url = req.url();
+    if (new URL(url).pathname.startsWith('/api/push/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"error":"vapid_not_configured"}' });
     if (!url.startsWith(SUPA)) return req.continue();
     const path = new URL(url).pathname;
     const body = req.postData() ? JSON.parse(req.postData() || 'null') : null;
@@ -63,7 +64,6 @@ function mockFor(page, { admin = false, publicData = publicShop(), override = nu
     }
     if (path.startsWith('/auth/v1/user')) return ok(user);
     if (path.startsWith('/auth/v1/logout')) return req.respond({ status: 204, headers: { 'access-control-allow-origin': '*' } });
-    if (path.startsWith('/functions/v1/push')) return req.respond({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"vapid_not_configured"}' });
     if (path.startsWith('/rest/v1/')) {
       const table = path.split('/')[3];
       const accept = req.headers()['accept'] || '';

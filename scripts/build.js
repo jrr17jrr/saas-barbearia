@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 
 const root = process.cwd();
 const out = join(root, 'dist');
-const EXCLUDE = new Set(['dist', 'node_modules', '.git', '.github', '.vercel', 'supabase', 'tests', 'scripts', 'docs', 'paginas', 'test-results']);
+const EXCLUDE = new Set(['dist', 'node_modules', '.git', '.github', '.vercel', 'supabase', 'tests', 'scripts', 'docs', 'paginas', 'test-results', 'api']);
 const EXCLUDE_FILES = new Set(['package.json', 'package-lock.json', 'vercel.json', '.gitignore', '.gitattributes', 'README.md', 'teste.css']);
 
 export const PWA_HEAD = [

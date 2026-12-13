@@ -36,6 +36,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Supabase, CDNs, fontes: direto na rede
   if (url.pathname === "/sw.js") return;
+  if (url.pathname.startsWith("/api/")) return; // rotas do servidor (push): nunca do cache
 
   if (req.mode === "navigate") {
     event.respondWith((async () => {

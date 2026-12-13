@@ -1,5 +1,5 @@
 // Web Push no painel: permissão, subscription, registro no Supabase e teste.
-import { supabase, SUPABASE_URL } from "/supabase-client.js";
+import { supabase } from "/supabase-client.js";
 import { isIOS, isStandalone, registerServiceWorker } from "/js/pwa.js";
 import { accessToken } from "/js/auth.js";
 
@@ -25,14 +25,15 @@ function urlBase64ToUint8Array(base64) {
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-async function callPushFunction(method, body) {
-  const token = await accessToken();
-  if (!token) { const e = new Error("Sem conexão com o servidor."); e.status = 0; throw e; }
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/push`, {
-    method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+// Envio de push pela aplicação (rotas /api/push/* na Vercel), no padrão do VS Planner.
+async function callPushApi(path, { method = "GET", body, auth = false } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth) {
+    const token = await accessToken();
+    if (!token) { const e = new Error("Sem conexão com o servidor."); e.status = 0; throw e; }
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`/api/push/${path}/`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
   let data = {};
   try { data = await res.json(); } catch { /* sem corpo */ }
   if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.code = data.error; e.status = res.status; throw e; }
@@ -64,7 +65,7 @@ export async function enablePush(shopId) {
   if (!support.supported) throw Object.assign(new Error(support.message), { code: support.reason });
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw Object.assign(new Error("Permissão de notificação não concedida."), { code: "denied" });
-  const { publicKey } = await callPushFunction("GET");
+  const { publicKey } = await callPushApi("public-key");
   const reg = await getRegistration();
   if (!reg) throw new Error("Service worker indisponível.");
   await navigator.serviceWorker.ready;
@@ -97,7 +98,7 @@ export async function cleanupPushOnLogout() {
 }
 
 export async function sendTestPush(shopId) {
-  return callPushFunction("POST", { action: "test", shop_id: shopId });
+  return callPushApi("test", { method: "POST", body: { shop_id: shopId }, auth: true });
 }
 
 // Mantém o registro atualizado (ex.: navegador renovou a subscription)

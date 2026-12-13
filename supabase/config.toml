@@ -21,14 +21,7 @@ refresh_token_reuse_interval = 10
 timebox = "0"
 inactivity_timeout = "0"
 
-# As funções validam a autorização internamente:
-#  - push-dispatch: segredo interno guardado no Vault (header x-dispatch-secret)
-#  - push / admin-users: JWT do usuário validado com auth.getUser()
-[functions.push-dispatch]
-verify_jwt = false
-
-[functions.push]
-verify_jwt = false
-
+# admin-users valida o JWT do usuário internamente com auth.getUser().
+# O push não é mais Edge Function: sai da Vercel (api/push/*).
 [functions.admin-users]
 verify_jwt = false
