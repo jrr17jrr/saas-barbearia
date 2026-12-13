@@ -7,7 +7,15 @@
 <title>BarberSaaS</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon-32.png">
-<script>location.replace("/dashboard/");</script>
+<script>
+// Links do Supabase Auth (recuperação de senha/convite) podem cair na raiz (Site URL):
+// leva o token junto para a tela de criar senha em vez de perdê-lo no redirecionamento.
+(function () {
+  var h = location.hash, q = location.search;
+  var auth = /(^|[#&?])(type=(recovery|invite)|token_hash=|error_description=|error_code=)/.test(h + "&" + q);
+  location.replace(auth ? "/redefinir-senha/" + q + h : "/dashboard/");
+})();
+</script>
 </head>
 <body style="background:#07111f;color:#fff;font-family:Poppins,Arial,sans-serif">
 <noscript><a href="/dashboard/" style="color:#08a9df">Abrir o painel BarberSaaS</a></noscript>

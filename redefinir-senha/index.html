@@ -11,12 +11,13 @@
 <body>
 <main class="card">
   <h1>Barber<span>SaaS</span></h1>
+  <h2 id="title" style="margin:14px 0 4px;font-size:20px">Criar nova senha</h2>
   <p id="info">Validando link...</p>
   <form id="form" hidden novalidate>
     <label for="p1">Nova senha</label>
-    <input id="p1" type="password" autocomplete="new-password" minlength="8" required>
+    <input id="p1" type="password" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" minlength="8" required>
     <label for="p2">Confirmar nova senha</label>
-    <input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+    <input id="p2" type="password" placeholder="Repita a nova senha" autocomplete="new-password" minlength="8" required>
     <button id="submit" type="submit">Salvar senha</button>
   </form>
   <div class="msg" id="msg" role="alert" aria-live="polite"></div>

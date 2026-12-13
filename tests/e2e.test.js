@@ -551,3 +551,53 @@ test('painel DEV: excluir barbearia exige digitar o nome, avisa que é permanent
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+// ---- Recuperação de senha (link do e-mail do Supabase) ----
+const recoveryHash = type => `#access_token=${fakeJwt}&expires_at=4102444800&expires_in=3600&refresh_token=r2&token_type=bearer&type=${type}`;
+
+for (const entry of ['/', '/dashboard/', '/login/']) {
+  test(`recuperação de senha: link que cai em ${entry} abre "Criar nova senha", salva e volta ao login`, async () => {
+    const page = await newPage();
+    await page.goto(`${BASE}${entry}${recoveryHash('recovery')}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('#form:not([hidden])', { timeout: 8000 });
+    assert.equal(new URL(page.url()).pathname, '/redefinir-senha/');
+    assert.equal(new URL(page.url()).hash, '', 'token removido da barra de endereço');
+    assert.match(await page.$eval('#title', e => e.textContent), /Criar nova senha/);
+    // confirmação diferente é recusada
+    await page.type('#p1', 'NovaSenha#2026'); await page.type('#p2', 'Outra#2026');
+    await page.click('#submit');
+    assert.match(await page.$eval('#msg', e => e.textContent), /não conferem/);
+    await page.$eval('#p2', e => { e.value = ''; });
+    await page.type('#p2', 'NovaSenha#2026');
+    const before = calls.length;
+    await page.click('#submit');
+    await page.waitForFunction(() => /sucesso/.test(document.getElementById('info').textContent));
+    const upd = calls.slice(before).find(c => c.path === '/auth/v1/user' && c.method === 'PUT');
+    assert.ok(upd, 'senha enviada ao Supabase Auth');
+    assert.equal(upd.body.password, 'NovaSenha#2026');
+    assert.ok(!('email' in upd.body), 'só a senha muda');
+    await page.waitForFunction(() => location.pathname === '/login/', { timeout: 8000 });
+    await page.waitForFunction(() => /Senha alterada com sucesso/.test(document.getElementById('msg').textContent));
+    assert.equal(await page.evaluate(() => localStorage.getItem('sb-idtvkslyyexwbqcgrozh-auth-token')), null, 'sessão do link encerrada');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+}
+
+test('recuperação de senha: convite mostra "Criar sua senha"; link vencido mostra aviso', async () => {
+  const page = await newPage();
+  await page.goto(`${BASE}/redefinir-senha/${recoveryHash('invite')}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#form:not([hidden])');
+  assert.match(await page.$eval('#title', e => e.textContent), /Criar sua senha/);
+  await page.goto(`${BASE}/?x=1#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => location.pathname === '/redefinir-senha/' && /expirou/.test(document.getElementById('info').textContent));
+  assert.equal(await page.$eval('#form', f => f.hidden), true);
+  await page.close();
+});
+
+test('recuperação de senha: login normal com sessão salva continua indo ao painel', async () => {
+  const page = await newPage({ auth: true });
+  await page.goto(`${BASE}/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => location.pathname === '/dashboard/');
+  await page.close();
+});

@@ -29,7 +29,8 @@ if (auth.status === "ok") goAfterLogin();
 else if (auth.status === "offline") {
   say("Sem conexão com o servidor. Sua sessão continua salva: vamos abrir o painel assim que a internet voltar.");
   window.addEventListener("online", () => location.reload(), { once: true });
-} else if (new URLSearchParams(location.search).get("expired")) say("Sua sessão foi encerrada. Entre novamente.");
+} else if (new URLSearchParams(location.search).get("senha") === "alterada") say("Senha alterada com sucesso. Entre com a nova senha.", true);
+else if (new URLSearchParams(location.search).get("expired")) say("Sua sessão foi encerrada. Entre novamente.");
 
 $("togglePw").onclick = () => {
   const p = $("password"), show = p.type === "password";

@@ -1,29 +1,58 @@
 // Recuperação de senha e aceite de convite (links do Supabase Auth).
+//
+// Formatos de link aceitos (o e-mail do Supabase pode usar qualquer um):
+//  - /redefinir-senha/#access_token=...&type=recovery   (fluxo implícito: detectSessionInUrl cria a sessão)
+//  - /redefinir-senha/?token_hash=...&type=recovery     (template com token_hash: verifyOtp)
+//  - /redefinir-senha/?code=...                          (PKCE: exchangeCodeForSession)
+//  - ...#error=access_denied&error_code=otp_expired      (link vencido/já usado)
+// Links que caem em outra página (raiz, /dashboard/, /login/) são encaminhados para cá por
+// supabase-client.js / index.html sem perder o token.
 import { supabase } from "/supabase-client.js";
 
 const $ = id => document.getElementById(id);
 const say = (t, ok = false) => { $("msg").textContent = t; $("msg").className = "msg" + (ok ? " ok" : ""); };
 const hash = new URLSearchParams(location.hash.slice(1));
 const query = new URLSearchParams(location.search);
+const linkType = hash.get("type") || query.get("type") || "";
+const EXPIRED = 'Este link expirou ou já foi utilizado. <a href="/login/">Solicite um novo link</a>.';
 
-if (hash.get("error") || query.get("error")) {
-  $("info").innerHTML = 'Este link expirou ou já foi utilizado. <a href="/login/">Solicite um novo link</a>.';
-} else {
-  // detectSessionInUrl processa o token do link; aguardamos a sessão ficar disponível
-  let ready = false;
-  const show = () => {
-    if (ready) return; ready = true;
-    $("info").textContent = hash.get("type") === "invite" ? "Bem-vindo! Crie sua senha de acesso ao painel." : "Crie uma nova senha para sua conta.";
-    $("form").hidden = false;
-    $("p1").focus();
-  };
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (session && ["PASSWORD_RECOVERY", "SIGNED_IN", "INITIAL_SESSION"].includes(event)) show();
-  });
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) show();
-  setTimeout(() => { if (!ready) $("info").innerHTML = 'Link inválido ou expirado. <a href="/login/">Solicite um novo link</a>.'; }, 6000);
+let ready = false;
+function showForm() {
+  if (ready) return; ready = true;
+  $("title").textContent = linkType === "invite" ? "Criar sua senha" : "Criar nova senha";
+  $("info").textContent = linkType === "invite"
+    ? "Bem-vindo! Crie a senha de acesso ao painel."
+    : "Digite a nova senha e confirme. Ela passa a valer no próximo login.";
+  $("form").hidden = false;
+  $("p1").focus();
 }
+const fail = () => { if (!ready) $("info").innerHTML = EXPIRED; };
+
+async function start() {
+  if (hash.get("error") || query.get("error") || hash.get("error_code")) return fail();
+
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (session && ["PASSWORD_RECOVERY", "SIGNED_IN", "INITIAL_SESSION"].includes(event)) showForm();
+  });
+
+  try {
+    if (query.get("token_hash") && linkType) {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: query.get("token_hash"), type: linkType });
+      if (error) return fail();
+    } else if (query.get("code")) {
+      const { error } = await supabase.auth.exchangeCodeForSession(query.get("code"));
+      if (error) return fail();
+    }
+  } catch { return fail(); }
+
+  // getSession aguarda o processamento do token do link (detectSessionInUrl)
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) showForm();
+  // remove o token da barra de endereço/histórico
+  if (location.search || location.hash) history.replaceState(null, "", "/redefinir-senha/");
+  setTimeout(fail, 6000);
+}
+start();
 
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
@@ -34,11 +63,19 @@ $("form").addEventListener("submit", async e => {
   try {
     const { error } = await supabase.auth.updateUser({ password: p1 });
     if (error) throw error;
-    say("Senha salva! Abrindo o painel...", true);
-    history.replaceState(null, "", "/redefinir-senha/");
-    setTimeout(() => location.replace("/dashboard/"), 900);
+    $("form").hidden = true;
+    $("info").textContent = "Senha alterada com sucesso!";
+    say("Redirecionando para o login...", true);
+    // encerra só a sessão temporária do link neste aparelho e volta para o login
+    try { await supabase.auth.signOut({ scope: "local" }); } catch { /* sem rede: o login trata */ }
+    setTimeout(() => location.replace("/login/?senha=alterada"), 1500);
   } catch (err) {
-    say(/weak|short|characters/i.test(err.message) ? "Senha muito fraca. Use letras e números." :
-      /same/i.test(err.message) ? "A nova senha precisa ser diferente da anterior." : "Não foi possível salvar. Solicite um novo link.");
-  } finally { $("submit").disabled = false; }
+    $("submit").disabled = false;
+    const m = String(err?.message || "");
+    say(/weak|short|characters|pwned|leaked/i.test(m) ? "Senha muito fraca. Use letras, números e símbolos." :
+      /same|different/i.test(m) ? "A nova senha precisa ser diferente da anterior." :
+      /session|jwt|expired/i.test(m) ? "Este link expirou. Solicite um novo em Esqueci minha senha." :
+      /fetch|network/i.test(m) ? "Sem conexão com o servidor. Tente novamente." :
+      "Não foi possível salvar. Solicite um novo link.");
+  }
 });

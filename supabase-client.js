@@ -10,6 +10,21 @@ export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_egcj7b6mw6w9Q-7obapuMw_y
 //  - autoRefreshToken: o SDK renova o access token antes de expirar e ao voltar do background
 //  - detectSessionInUrl: necessário para links de convite/recuperação de senha
 //  - storageKey padrão mantido para não deslogar quem já está logado
+// Link de recuperação/convite aberto em outra página (ex.: Site URL, /dashboard/, /login/):
+// encaminha para /redefinir-senha/ com o token intacto, sem consumi-lo aqui.
+export const RESET_PATH = "/redefinir-senha/";
+export function isAuthRecoveryUrl(loc = location) {
+  const p = new URLSearchParams(loc.hash.slice(1)), q = new URLSearchParams(loc.search);
+  const type = p.get("type") || q.get("type");
+  return ((type === "recovery" || type === "invite") && (p.has("access_token") || q.has("token_hash") || q.has("code")));
+}
+const forwardToReset = typeof location !== "undefined" && location.pathname !== RESET_PATH && isAuthRecoveryUrl();
+if (forwardToReset) {
+  location.replace(RESET_PATH + location.search + location.hash);
+  // segura os módulos que importam este (painel/login) para não redirecionarem por cima
+  await new Promise(() => {});
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     persistSession: true,
