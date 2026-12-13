@@ -21,6 +21,30 @@ Conferir a qualquer momento: `npm run smoke` (somente leitura).
 
 ---
 
+## Situação em 2026-12-13 (depois da republicação da `push`)
+
+`npm run smoke` → **21/23**. As duas falhas são de configuração, não de código:
+
+1. **VAPID não configurado.** A função `push` nova responde `GET /push` → `503 vapid_not_configured`.
+   Ela só funciona com `VAPID_PUBLIC_KEY` **e** `VAPID_PRIVATE_KEY` presentes, então ao menos uma
+   está ausente (ou com outro nome) nos Secrets das Edge Functions. `VAPID_SUBJECT` tem valor
+   padrão no código, mas convém defini-lo. Enquanto isso, nenhum push é enviado e a fila
+   (`notification_outbox`) acumula pendências.
+   ```powershell
+   npx supabase secrets list --project-ref idtvkslyyexwbqcgrozh   # conferir os nomes exatos
+   npx web-push generate-vapid-keys                               # só se faltar alguma
+   npx supabase secrets set --project-ref idtvkslyyexwbqcgrozh VAPID_PUBLIC_KEY="<Public Key>" VAPID_PRIVATE_KEY="<Private Key>" VAPID_SUBJECT="mailto:visionariodev@gmail.com"
+   ```
+   Ou pelo Dashboard: **Edge Functions → Secrets** → Add new secret, com os três nomes exatamente
+   assim. Não é preciso republicar: as funções leem os secrets novos sozinhas (em até ~1 min).
+2. **Cadastro público LIGADO.** `GET /auth/v1/settings` → `disable_signup: false`. Corrigir em
+   Dashboard → **Authentication → Sign In / Providers → Email** → desligar
+   **Allow new users to sign up** → Save. O app não usa cadastro público: as contas são criadas
+   pela Edge Function `admin-users` (API admin), que continua funcionando.
+
+Time-box e Inactivity timeout não aparecem em nenhuma API pública. Conferir em
+**Authentication → Sessions** (os dois em 0).
+
 ## Caminho rápido (2026-12-13): três comandos resolvem os itens 1 a 6
 
 Em 2026-12-13 o acesso foi tentado de novo e continua bloqueado: sem token do CLI e nenhum
@@ -33,7 +57,7 @@ npx supabase login
 # 2) publica a função push e roda, só lendo: secrets VAPID (só nomes), SQL de verificação,
 #    Security/Performance Advisor e as configurações de sessão/cadastro do Auth
 npm run prod:admin -- --deploy-push
-npm run smoke                      # esperado: 22/22
+npm run smoke                      # esperado: 23/23
 
 # 3) homologação REAL ponta a ponta (cria "TESTE Homologação" + "TESTE Homologação B")
 $env:DEV_EMAIL="visionariodev@gmail.com"; $env:DEV_PASSWORD="<senha DEV>"
