@@ -9,7 +9,7 @@ const VERSION = "2026-12-07.1";
 const CACHE = `barbersaas-${VERSION}`;
 const PRECACHE = [
   "/offline.html", "/menu.css", "/ui.css", "/menu.js", "/supabase-client.js",
-  "/js/app.js", "/js/auth.js", "/js/accounts.js", "/js/ui.js", "/js/pwa.js", "/js/push.js",
+  "/js/app.js", "/js/auth.js", "/js/accounts.js", "/js/ui.js", "/js/pwa.js", "/js/push.js", "/js/notifications.js",
   "/icons/icon-192.png", "/icons/icon-512.png", "/manifest.webmanifest",
 ];
 

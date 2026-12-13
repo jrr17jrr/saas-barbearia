@@ -628,3 +628,70 @@ test('migration 10 (push via Vercel): dispatch_status/dispatch_configure só par
   assert.match(wake, /\/api\/push\/dispatch\//);
   assert.doesNotMatch(wake, /functions\/v1/);
 });
+
+// ------------------------------------------------------------------ Central de notificações (migration 11)
+const listN = (ctx, shop) => as(db, ctx, tx => tx.query('select public.shop_notifications_list($1) j', [shop])).then(r => r.rows[0].j);
+
+test('central de notificações: agendamento público vira aviso não lido só na barbearia certa', async () => {
+  const A = { role: 'authenticated', uid: ownerA };
+  const l = await listN(A, shopA.id);
+  const item = l.items.find(i => i.appointment_id === publicAppt.id && i.kind === 'new_booking');
+  assert.ok(item, 'aviso do agendamento público existe');
+  assert.equal(item.read, false);
+  assert.match(item.body, /agendou/);
+  assert.match(item.url, new RegExp(`/agendamentos/\\?appointment=${publicAppt.id}&date=\\d{4}-\\d{2}-\\d{2}`));
+  assert.ok(l.unread >= 1);
+  // outra barbearia / intruso / anônimo não leem
+  await expectError(listN({ role: 'authenticated', uid: ownerB }, shopA.id), /FORBIDDEN/);
+  await expectError(listN({ role: 'authenticated', uid: outsider }, shopA.id), /FORBIDDEN/);
+  await expectError(as(db, { role: 'anon' }, tx => tx.query('select public.shop_notifications_list($1)', [shopA.id])), /permission denied/);
+  const lB = await listN({ role: 'authenticated', uid: ownerB }, shopB.id);
+  assert.ok(!lB.items.some(i => i.appointment_id === publicAppt.id));
+  // leitura direta (Realtime) também isolada; escrita direta proibida
+  const direct = await as(db, { role: 'authenticated', uid: ownerB }, tx => tx.query('select barbershop_id from public.shop_notifications'));
+  assert.ok(direct.rows.every(r => r.barbershop_id === shopB.id));
+  await expectError(as(db, A, tx => tx.query(`insert into public.shop_notifications (barbershop_id, kind, title, body) values ($1, 'new_booking', 'x', 'y')`, [shopA.id])), /permission denied/);
+  await expectError(as(db, A, tx => tx.query(`delete from public.shop_notifications`)), /permission denied/);
+  await expectError(as(db, A, tx => tx.query(`select * from public.shop_notification_reads`)), /permission denied/);
+  // admin DEV (modo suporte) lê
+  assert.ok((await listN({ role: 'authenticated', uid: adminId }, shopA.id)).items.length >= 1);
+});
+
+test('central de notificações: marcar como lida (uma / todas) é por usuário e não cruza barbearias', async () => {
+  const A = { role: 'authenticated', uid: ownerA }, B = { role: 'authenticated', uid: ownerB };
+  const before = await listN(A, shopA.id);
+  const target = before.items.find(i => !i.read);
+  // dono B tenta marcar um aviso da barbearia A passando a própria barbearia: nada muda
+  const crossed = await as(db, B, tx => tx.query('select public.shop_notifications_mark_read($1, $2) n', [shopB.id, [target.id]]));
+  assert.equal(crossed.rows[0].n, 0);
+  await expectError(as(db, B, tx => tx.query('select public.shop_notifications_mark_read($1, $2)', [shopA.id, [target.id]])), /FORBIDDEN/);
+  // individual
+  await as(db, A, tx => tx.query('select public.shop_notifications_mark_read($1, $2)', [shopA.id, [target.id]]));
+  const mid = await listN(A, shopA.id);
+  assert.equal(mid.items.find(i => i.id === target.id).read, true);
+  assert.equal(mid.unread, before.unread - 1);
+  // a leitura de A não afeta o admin
+  assert.equal((await listN({ role: 'authenticated', uid: adminId }, shopA.id)).items.find(i => i.id === target.id).read, false);
+  // todas
+  await as(db, A, tx => tx.query('select public.shop_notifications_mark_read($1)', [shopA.id]));
+  const after = await listN(A, shopA.id);
+  assert.equal(after.unread, 0);
+  assert.ok(after.items.every(i => i.read));
+});
+
+test('central de notificações: cancelamento e remarcação registram aviso; quem fez a ação já vê como lido', async () => {
+  const A = { role: 'authenticated', uid: ownerA };
+  const r = await as(db, { role: 'anon', headers: { 'x-forwarded-for': '10.0.0.77' } }, tx => rpc(tx, 'create_public_booking', {
+    p_slug: 'barbearia-alfa', p_service_id: svcA.id, p_starts_at: iso(day, '15:00'), p_name: 'Carla Central', p_whatsapp: '(21) 97777-1234', p_professional_id: proA2.id }));
+  const id = r.rows[0].create_public_booking.id;
+  await as(db, A, tx => rpc(tx, 'reschedule_appointment', { p_appointment_id: id, p_starts_at: iso(day, '15:30') }));
+  await as(db, A, tx => tx.query(`update public.appointments set status = 'cancelled', cancel_reason = 'teste' where id = $1`, [id]));
+  const l = await listN(A, shopA.id);
+  const mine = l.items.filter(i => i.appointment_id === id);
+  assert.deepEqual(mine.map(i => i.kind).sort(), ['cancellation', 'new_booking', 'reschedule']);
+  assert.equal(mine.find(i => i.kind === 'new_booking').read, false, 'agendamento do cliente chega como não lido');
+  assert.equal(mine.find(i => i.kind === 'reschedule').read, true, 'o dono remarcou: já lido para ele');
+  assert.equal(mine.find(i => i.kind === 'cancellation').read, true);
+  // lembretes e testes de push não poluem a central
+  assert.equal((await db.query(`select count(*)::int c from public.shop_notifications where kind not in ('new_booking','cancellation','reschedule')`)).rows[0].c, 0);
+});

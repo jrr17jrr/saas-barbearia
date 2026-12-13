@@ -55,6 +55,16 @@ if (args.has('--apply-push-migration')) {
     console.log(`   histórico de migrations: ${r.ok ? 'registrado' : 'não registrado (rode depois: npx supabase migration repair --status applied 20261213000100 --linked)'}`);
   }
 }
+const CENTER_MIGRATION = 'supabase/migrations/20261213000200_notification_center.sql';
+if (args.has('--apply-center-migration')) {
+  section('Migration 11: central de notificações');
+  const m = sb(`db query --remote=${REF} -f ${CENTER_MIGRATION}`);
+  mark(m.ok, `migration 11 aplicada ${m.ok ? '' : m.err.slice(0, 300)}`);
+  if (m.ok) {
+    const r = sb(`migration repair --status applied 20261213000200 --project-ref ${REF}`, { quiet: true });
+    console.log(`   histórico de migrations: ${r.ok ? 'registrado' : 'não registrado (rode depois: npx supabase migration repair --status applied 20261213000200 --linked)'}`);
+  }
+}
 if (args.has('--remove-legacy-push')) {
   section('Fluxo antigo: Edge Functions push e push-dispatch');
   for (const fn of ['push', 'push-dispatch']) {

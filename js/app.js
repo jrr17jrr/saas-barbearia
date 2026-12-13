@@ -5,6 +5,7 @@ import { supabase } from "/supabase-client.js";
 import { esc, toast, errorMessage } from "/js/ui.js";
 import { registerServiceWorker } from "/js/pwa.js";
 import { cleanupPushOnLogout, refreshPushRegistration } from "/js/push.js";
+import { initNotificationCenter } from "/js/notifications.js";
 import { resolveSession, withFreshSession, isTransientError, showReconnectScreen } from "/js/auth.js";
 
 export { supabase };
@@ -185,6 +186,7 @@ export async function initPanel({ active, feature } = {}) {
     supabase.rpc("touch_last_seen").then(() => {}, () => {});
   }
   if (!shop.support_mode) refreshPushRegistration(shop.id);
+  initNotificationCenter({ shop, user: session.user, tz: shop.timezone || "America/Sao_Paulo" });
 
   const result = { user: session.user, shop, isAdmin, tz: shop.timezone || "America/Sao_Paulo", supabase };
   if (feature && !shop.features?.[feature]) {

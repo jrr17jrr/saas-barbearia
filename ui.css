@@ -89,3 +89,43 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
 .ui-section-title{font-size:15px;margin:14px 0 4px;color:#e2e8f0}
 .ui-badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:#334155;color:#cbd5e1}
 .ui-badge.ok{background:#14532d;color:#bbf7d0}.ui-badge.warn{background:#3b2a07;color:#fde68a}.ui-badge.off{background:#4c1d1d;color:#fecaca}
+
+/* Central de notificações (sino) */
+.notif-panel[hidden],.notif-backdrop[hidden],.notif-badge[hidden]{display:none!important}
+.notif-bell{position:fixed;top:18px;right:18px;z-index:2050;width:44px;height:44px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#111d30;color:#e2e8f0;cursor:pointer;padding:0}
+.notif-bell svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.notif-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ef4444;color:#fff;font:700 11px/20px Poppins,sans-serif;text-align:center;box-shadow:0 0 0 2px #0b1220}
+.notif-backdrop{position:fixed;inset:0;z-index:2060;background:rgba(0,0,0,.45)}
+.notif-panel{position:fixed;z-index:2070;top:70px;right:18px;width:min(400px,calc(100vw - 20px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:#111c30;border:1px solid #273449;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;font-family:Poppins,sans-serif;color:#f8fafc}
+.notif-head{display:flex;align-items:center;gap:8px;padding:12px 12px 10px 16px;border-bottom:1px solid #273449}
+.notif-head h2{font-size:16px;margin:0;margin-right:auto}
+.notif-readall{background:transparent;border:0;color:#67e8f9;font:600 12px Poppins,sans-serif;cursor:pointer;padding:8px 6px;min-height:36px}
+.notif-readall:disabled{color:#475569;cursor:default}
+.notif-close{width:36px;height:36px;border:0;border-radius:50%;background:#26344a;color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.notif-list{overflow-y:auto;overscroll-behavior:contain;padding:6px}
+.notif-item{display:flex;align-items:center;gap:4px;border-radius:12px;padding-right:6px}
+.notif-open{flex:1;min-width:0;display:flex;align-items:flex-start;gap:10px;text-align:left;background:transparent;border:0;border-radius:12px;padding:11px 10px;color:inherit;cursor:pointer;font-family:inherit}
+.notif-item:hover{background:#17263a}
+.notif-item.unread{background:#12263a}
+.notif-icon{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#1e293b;font-size:15px}
+.k-new_booking .notif-icon{background:#0c4a6e}.k-cancellation .notif-icon{background:#4c1d1d;color:#fecaca}.k-reschedule .notif-icon{background:#3b2f0b;color:#fde68a}
+.notif-text{display:grid;gap:2px;min-width:0;flex:1}
+.notif-text b{font-size:13px}
+.notif-text span{font-size:13px;color:#cbd5e1;overflow-wrap:anywhere}
+.notif-text small{font-size:11px;color:#94a3b8}
+.notif-item:not(.unread) b{font-weight:500;color:#cbd5e1}
+.notif-new{font-style:normal;color:#19b8ed;font-weight:600}
+.notif-mark{flex:0 0 36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#67e8f9;background:transparent;border:1px solid #334155;font-size:14px;cursor:pointer}
+.notif-mark:hover{background:#1e293b}
+.notif-empty{text-align:center;color:#94a3b8;padding:26px 12px;font-size:14px}
+.notif-empty small{color:#64748b}
+@media(min-width:769px){
+ .notif-bell{left:196px;right:auto;top:24px;width:40px;height:40px}
+ .notif-panel{left:196px;right:auto;top:72px}
+ body.has-support-banner .notif-bell{top:60px}
+ body.has-support-banner .notif-panel{top:108px}
+}
+@media(max-width:768px){
+ .notif-panel{right:10px;left:10px;width:auto;top:72px;max-height:calc(100dvh - 90px)}
+ body.has-support-banner .notif-bell{top:56px}
+}
