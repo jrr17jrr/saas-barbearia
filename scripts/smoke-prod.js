@@ -81,6 +81,10 @@ await check('Push: secrets VAPID configurados (GET /push devolve a chave públic
   const j = await r.json().catch(() => ({}));
   return r.ok && typeof j.publicKey === 'string' && j.publicKey.length > 60 ? true : `HTTP ${r.status}`;
 });
+await check('Auth: cadastro público desativado (contas só pelo DEV/proprietário)', async () => {
+  const j = await (await fetch(`${URL_}/auth/v1/settings`, { headers: H })).json();
+  return j.disable_signup === true ? true : 'Allow new users to sign up está LIGADO (Dashboard → Authentication → Sign In / Providers)';
+});
 await check('Vercel: versão publicada = commit local (sw.js)', async () => {
   const { execSync } = await import('node:child_process');
   let sha = ''; try { sha = execSync('git rev-parse --short=8 origin/main').toString().trim(); } catch { return true; }
