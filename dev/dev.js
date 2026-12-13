@@ -24,10 +24,10 @@ else {
   const { data: isAdmin, error, transient } = await withFreshSession(() => supabase.rpc("is_platform_admin"));
   if (transient || (error && isTransientError(error))) showReconnectScreen();
   else if (error) {
-    console.error("[barbersaas] is_platform_admin", error);
-    document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1><h2>Não foi possível carregar</h2><p>${esc(errorMessage(error))}</p><div class="ui-actions"><button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button></div></div></main>`;
+    console.error("[vs-agenda] is_platform_admin", error);
+    document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>VS <span>Agenda</span></h1><h2>Não foi possível carregar</h2><p>${esc(errorMessage(error))}</p><div class="ui-actions"><button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button></div></div></main>`;
   } else if (isAdmin !== true) {
-    document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1><h2>Acesso restrito</h2><p>Esta área é exclusiva do administrador da plataforma.</p><div class="ui-actions"><a class="ui-btn primary" href="/dashboard/">Ir para o painel</a></div></div></main>`;
+    document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>VS <span>Agenda</span></h1><h2>Acesso restrito</h2><p>Esta área é exclusiva do administrador da plataforma.</p><div class="ui-actions"><a class="ui-btn primary" href="/dashboard/">Ir para o painel</a></div></div></main>`;
   } else init();
 }
 
@@ -45,7 +45,7 @@ async function load() {
   if (error) return setState($("shops"), "error", errorMessage(error), load);
   shops = data;
   const c = s => data.filter(x => x.status === s).length;
-  $("stats").innerHTML = `<div class="stat"><small>Barbearias</small><b>${data.length}</b></div><div class="stat"><small>Ativas</small><b>${c("active")}</b></div>
+  $("stats").innerHTML = `<div class="stat"><small>Empresas</small><b>${data.length}</b></div><div class="stat"><small>Ativas</small><b>${c("active")}</b></div>
     <div class="stat"><small>Demo</small><b>${c("demo")}</b></div><div class="stat"><small>Suspensas / canceladas</small><b>${c("suspended")} / ${c("cancelled")}</b></div>
     <div class="stat"><small>Sem conta de acesso</small><b>${data.filter(x => !x.owner_user_id).length}</b></div>
     <div class="stat"><small>Agendamentos</small><b>${data.reduce((a, x) => a + Number(x.appointments_count), 0)}</b></div>
@@ -68,7 +68,7 @@ function accountState(s) {
 function render() {
   const fs = $("fStatus").value, fp = $("fPlan").value, fa = $("fAccount").value;
   const list = shops.filter(s => (!fs || s.status === fs) && (!fp || s.plan === fp) && (!fa || accountState(s).key === fa));
-  if (!list.length) return ($("shops").innerHTML = stateHTML("empty", shops.length ? "Nenhuma barbearia com esses filtros." : "Nenhuma barbearia cadastrada."));
+  if (!list.length) return ($("shops").innerHTML = stateHTML("empty", shops.length ? "Nenhuma empresa com esses filtros." : "Nenhuma empresa cadastrada."));
   $("shops").innerHTML = list.map(s => {
     const acc = accountState(s);
     return `<article class="shop">
@@ -135,7 +135,7 @@ async function details(s) {
       <button type="button" class="ui-btn small danger" data-rm="${u.user_id}">Remover</button></span></div>`).join("")
     : stateHTML("empty", "Nenhum usuário vinculado. Use “Editar dados e acesso” para criar a conta do responsável.");
   box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-    if (!(await confirmDialog({ title: "Remover acesso", message: "Este usuário perderá o acesso ao painel desta barbearia. A conta e os dados da barbearia não são apagados.", confirmText: "Remover", danger: true }))) return details(s);
+    if (!(await confirmDialog({ title: "Remover acesso", message: "Este usuário perderá o acesso ao painel desta empresa. A conta e os dados da empresa não são apagados.", confirmText: "Remover", danger: true }))) return details(s);
     const { error: e } = await supabase.rpc("admin_remove_member", { p_shop_id: s.id, p_user_id: b.dataset.rm });
     if (e) return toast(errorMessage(e), "error");
     toast("Acesso removido.", "success"); await load(); details(shops.find(x => x.id === s.id) || s);
@@ -171,7 +171,7 @@ function addMember(s) {
     if (pwErr) return toast(pwErr, "error");
     try {
       const r = await callAdminUsers({ action: "member_create", shop_id: s.id, email, password: p1 || null, full_name: m.querySelector("#uName").value.trim() || null, role: m.querySelector("#uRole").value });
-      toast(r.already_member ? "Este usuário já tinha acesso a esta barbearia." : r.mode === "linked" ? "Conta existente vinculada (senha mantida)." : "Usuário criado. Ele já pode entrar com o e-mail e a senha definidos.", "success", 6000);
+      toast(r.already_member ? "Este usuário já tinha acesso a esta empresa." : r.mode === "linked" ? "Conta existente vinculada (senha mantida)." : "Usuário criado. Ele já pode entrar com o e-mail e a senha definidos.", "success", 6000);
       await load(); details(shops.find(x => x.id === s.id) || s);
     } catch (err) { toast(err.message, "error", 8000); }
   }, "Adicionando...");
@@ -179,7 +179,7 @@ function addMember(s) {
 
 async function setStatus(s, status) {
   const danger = status === "suspended" || status === "cancelled";
-  if (danger && !(await confirmDialog({ title: `${STATUS[status]} barbearia`, message: `${s.name} perderá o acesso ao painel e o agendamento público será desativado. Nenhum dado é apagado.`, confirmText: "Confirmar", danger: true }))) return details(s);
+  if (danger && !(await confirmDialog({ title: `${STATUS[status]} empresa`, message: `${s.name} perderá o acesso ao painel e o agendamento público será desativado. Nenhum dado é apagado.`, confirmText: "Confirmar", danger: true }))) return details(s);
   const { error } = await supabase.rpc("admin_update_barbershop", { p_id: s.id, p_patch: { status } });
   if (error) return toast(errorMessage(error), "error");
   closeModal(); toast(`Situação alterada para ${STATUS[status]}.`, "success"); load();
@@ -195,8 +195,8 @@ function edit(s = null) {
       ? `<div class="ui-detail"><span>Conta vinculada: <b>${esc(s.owner_account_email || s.owner_email || "")}</b> <span class="ui-badge ${acc.cls}">${acc.label}</span></span>
          <span>Último login: ${fmtDT(s.owner_last_sign_in_at)} · último uso do painel: ${fmtDT(s.last_access_at)}</span></div>`
       : `<div class="ui-detail"><span><span class="ui-badge warn">${acc.label}</span></span><span>Informe o e-mail e uma senha inicial para criar a conta do responsável.${s.pending_account_exists ? " Existe um convite antigo para este e-mail: a senha informada ativa essa conta." : ""}</span></div>`;
-  const m = openModal(`${modalHead(s ? "Editar barbearia" : "Nova barbearia", "Plataforma")}
-    <div class="ui-grid2"><label class="ui-field">Nome da barbearia<input id="eName" maxlength="80" value="${esc(s?.name || "")}"></label>
+  const m = openModal(`${modalHead(s ? "Editar empresa" : "Nova empresa", "Plataforma")}
+    <div class="ui-grid2"><label class="ui-field">Nome da empresa<input id="eName" maxlength="80" value="${esc(s?.name || "")}"></label>
     <label class="ui-field">Slug (endereço)<input id="eSlug" maxlength="60" value="${esc(s?.slug || "")}" placeholder="gerado a partir do nome"><small>Ex.: barbearia-vision → /link-agendamento/?barbearia=barbearia-vision</small></label></div>
     <div class="ui-grid2"><label class="ui-field">WhatsApp<input id="eWa" inputmode="tel" value="${esc(s?.whatsapp ? fmtPhone(s.whatsapp) : "")}"></label>
     <label class="ui-field">Endereço<input id="eAddr" maxlength="160" value="${esc(s?.address || "")}"></label></div>
@@ -211,10 +211,10 @@ function edit(s = null) {
     ${s && hasAccount ? `<div class="ui-actions" style="justify-content:flex-start"><button type="button" class="ui-btn small" id="eReset">Enviar e-mail de recuperação</button>
       <button type="button" class="ui-btn small ${s.owner_blocked ? "" : "danger"}" id="eBlock">${s.owner_blocked ? "Desbloquear acesso" : "Bloquear acesso"}</button></div>` : ""}
     ${s ? `<div class="danger-zone"><h3 class="ui-section-title">Zona de perigo</h3>
-      <p class="ui-muted" style="font-size:12px"><b>Suspender</b> bloqueia temporariamente · <b>Cancelar</b> encerra o serviço preservando os dados (ambos em “Detalhes”) · <b>Excluir</b> apaga definitivamente a barbearia e todos os dados dela.</p>
-      <button type="button" class="ui-btn danger" id="eDelete">Excluir barbearia</button></div>` : ""}
-    ${s ? "" : '<p class="ui-muted" style="font-size:12px">A barbearia é criada com configurações, horário padrão (seg–sex 09–19 com almoço, sáb 09–17) e um profissional inicial.</p>'}
-    <div class="ui-actions"><button type="button" class="ui-btn" data-close>Cancelar</button><button type="button" class="ui-btn primary" id="eSave">${s ? "Salvar" : "Criar barbearia"}</button></div>`, { wide: true });
+      <p class="ui-muted" style="font-size:12px"><b>Suspender</b> bloqueia temporariamente · <b>Cancelar</b> encerra o serviço preservando os dados (ambos em “Detalhes”) · <b>Excluir</b> apaga definitivamente a empresa e todos os dados dela.</p>
+      <button type="button" class="ui-btn danger" id="eDelete">Excluir empresa</button></div>` : ""}
+    ${s ? "" : '<p class="ui-muted" style="font-size:12px">A empresa é criada com configurações, horário padrão (seg–sex 09–19 com almoço, sáb 09–17) e um profissional inicial.</p>'}
+    <div class="ui-actions"><button type="button" class="ui-btn" data-close>Cancelar</button><button type="button" class="ui-btn primary" id="eSave">${s ? "Salvar" : "Criar empresa"}</button></div>`, { wide: true });
   maskPhoneInput(m.querySelector("#eWa"));
   bindPasswordToggles(m);
   m.querySelector("#eReset")?.addEventListener("click", e => withBusy(e.target, () => sendReset(s.owner_account_email || s.owner_email), "Enviando..."));
@@ -233,7 +233,7 @@ function edit(s = null) {
   m.querySelector("#eSave").onclick = e => withBusy(e.target, async () => {
     const v = id => m.querySelector(id).value.trim();
     const email = v("#eEmail").toLowerCase(), p1 = m.querySelector("#ePw").value, p2 = m.querySelector("#ePw2").value;
-    if (v("#eName").length < 2) return toast("Informe o nome da barbearia.", "error");
+    if (v("#eName").length < 2) return toast("Informe o nome da empresa.", "error");
     if (v("#eSlug") && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v("#eSlug"))) return toast("Slug: use apenas letras minúsculas, números e hífens.", "error");
     if (v("#eWa") && !isValidPhone(v("#eWa"))) return toast("WhatsApp inválido (inclua o DDD).", "error");
     if (email && !EMAIL_RE.test(email)) return toast("E-mail de login inválido.", "error");
@@ -253,14 +253,14 @@ function edit(s = null) {
           p_whatsapp: v("#eWa") || null, p_address: v("#eAddr") || null, p_plan: v("#ePlan"), p_status: v("#eStatus") });
         if (error) return toast(errorMessage(error), "error");
         closeModal();
-        toast(`Barbearia criada (/${data.slug}), mas a conta de acesso não pôde ser criada: o serviço de contas (Edge Function admin-users) não está publicado no Supabase.`, "error", 10000);
+        toast(`Empresa criada (/${data.slug}), mas a conta de acesso não pôde ser criada: o serviço de contas (Edge Function admin-users) não está publicado no Supabase.`, "error", 10000);
         return load();
       }
       closeModal();
       if (r.account_error) {
-        toast(`Barbearia criada (/${r.shop.slug}), mas a conta não foi criada. Abra “Editar” para concluir o acesso.`, "error", 9000);
+        toast(`Empresa criada (/${r.shop.slug}), mas a conta não foi criada. Abra “Editar” para concluir o acesso.`, "error", 9000);
       } else {
-        toast(r.account.mode === "linked" ? `Barbearia criada: /${r.shop.slug}. Conta existente vinculada (senha mantida).` : `Barbearia criada: /${r.shop.slug}. O responsável já pode entrar com ${email}.`, "success", 7000);
+        toast(r.account.mode === "linked" ? `Empresa criada: /${r.shop.slug}. Conta existente vinculada (senha mantida).` : `Empresa criada: /${r.shop.slug}. O responsável já pode entrar com ${email}.`, "success", 7000);
       }
       return load();
     }
@@ -284,24 +284,24 @@ function edit(s = null) {
           : r.mode === "linked" ? "conta existente vinculada" : "conta de acesso criada";
         toast(`Dados salvos; ${msg}.`, "success", 6000);
       } catch (err) {
-        toast(`Dados da barbearia salvos, mas o acesso não foi alterado: ${err.message}`, "error", 9000);
+        toast(`Dados da empresa salvos, mas o acesso não foi alterado: ${err.message}`, "error", 9000);
         return load();
       }
-    } else toast("Barbearia atualizada.", "success");
+    } else toast("Empresa atualizada.", "success");
     closeModal(); load();
   }, s ? "Salvando..." : "Criando...");
 }
 
 // ------------------------------------------------------------------ exclusão definitiva
 function deleteShop(s) {
-  const m = openModal(`${modalHead("Excluir barbearia", "Ação permanente")}
+  const m = openModal(`${modalHead("Excluir empresa", "Ação permanente")}
     <div class="ui-state error" role="alert" style="text-align:left;display:block">
       <b>Esta exclusão é permanente e não pode ser desfeita.</b><br>
       Serão apagados de <b>${esc(s.name)}</b>: ${Number(s.appointments_count)} agendamento(s), ${Number(s.clients_count)} cliente(s), serviços, profissionais,
       horários, bloqueios, configurações do site/chatbot, notificações e imagens. ${Number(s.members_count)} usuário(s) perderão o acesso;
-      contas sem acesso a nenhuma outra barbearia também são removidas. A conta do administrador é sempre preservada.</div>
+      contas sem acesso a nenhuma outra empresa também são removidas. A conta do administrador é sempre preservada.</div>
     <p class="ui-muted" style="margin-top:10px">Para manter os dados, use <b>Cancelar</b> ou <b>Suspender</b> em “Detalhes”.</p>
-    <label class="ui-field">Digite o nome da barbearia para confirmar: <b>${esc(s.name)}</b><input id="delName" autocomplete="off" spellcheck="false"></label>
+    <label class="ui-field">Digite o nome da empresa para confirmar: <b>${esc(s.name)}</b><input id="delName" autocomplete="off" spellcheck="false"></label>
     <div class="ui-actions"><button type="button" class="ui-btn" data-close>Voltar</button><button type="button" class="ui-btn danger" id="delOk" disabled>Excluir definitivamente</button></div>`);
   const input = m.querySelector("#delName"), ok = m.querySelector("#delOk");
   const norm = v => v.trim().toLowerCase();
@@ -314,14 +314,14 @@ function deleteShop(s) {
     if (orphans.length) {
       try {
         const r = await callAdminUsers({ action: "delete_orphan_users", user_ids: orphans });
-        extra = r.deleted.length ? ` ${r.deleted.length} conta(s) sem outra barbearia removida(s).` : "";
+        extra = r.deleted.length ? ` ${r.deleted.length} conta(s) sem outra empresa removida(s).` : "";
         if (r.kept.length) extra += ` ${r.kept.length} conta(s) mantida(s) sem acesso.`;
       } catch {
         extra = ` ${orphans.length} conta(s) ficaram sem acesso (não removidas: serviço de contas indisponível).`;
       }
     }
     closeModal();
-    toast(`Barbearia “${s.name}” excluída definitivamente.${extra}`, "success", 8000);
+    toast(`Empresa “${s.name}” excluída definitivamente.${extra}`, "success", 8000);
     load();
   }, "Excluindo...");
 }

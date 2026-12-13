@@ -55,7 +55,7 @@ async function main({ supabase, shop }) {
     const page = document.querySelector("#livePreview .preview-page");
     page.style.setProperty("--p", colors.primary); page.style.setProperty("--bg", colors.background); page.style.setProperty("--card", colors.card);
     page.classList.toggle("light-text", isLightColor(colors.background));
-    $("previewName").textContent = $("shopName").value || "Sua barbearia";
+    $("previewName").textContent = $("shopName").value || "Seu negócio";
     $("previewStatus").textContent = "● " + $("shopStatus").value;
     $("previewLogo").src = $("logoPreview").src;
     const on = { instagram: $("instagramEnabled").checked, whatsapp: $("whatsappEnabled").checked, facebook: $("facebookEnabled").checked, tiktok: $("tiktokEnabled").checked };
@@ -76,7 +76,7 @@ async function main({ supabase, shop }) {
 
   $("saveBtn").onclick = e => withBusy(e.target, async () => {
     const name = $("shopName").value.trim();
-    if (name.length < 2) return toast("Informe o nome da barbearia.", "error");
+    if (name.length < 2) return toast("Informe o nome do negócio.", "error");
     const wa = $("whatsapp").value.trim();
     if (wa && !isValidPhone(wa)) return toast("WhatsApp inválido.", "error");
     for (const id of ["reviewLink", "mapsLink"]) if ($(id).value.trim() && !safeUrl($(id).value.trim())) return toast("Informe links completos começando com https://", "error");

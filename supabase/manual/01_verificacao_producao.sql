@@ -1,5 +1,5 @@
 -- =====================================================================
--- BarberSaaS: verificação do banco de produção (SOMENTE LEITURA)
+-- VS Agenda: verificação do banco de produção (SOMENTE LEITURA)
 -- Supabase Dashboard → SQL Editor → New query → colar → Run.
 -- Não altera nada. Cada bloco devolve uma linha "item | ok | detalhe".
 -- Esperado: todas as linhas com ok = true.

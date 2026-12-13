@@ -1,8 +1,8 @@
 {
   "id": "/dashboard/",
-  "name": "BarberSaaS — Painel da Barbearia",
-  "short_name": "BarberSaaS",
-  "description": "Agenda, clientes, financeiro e notificações da sua barbearia.",
+  "name": "VS Agenda",
+  "short_name": "VS Agenda",
+  "description": "Agenda, clientes, financeiro e notificações do seu negócio.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "/dashboard/?source=pwa",

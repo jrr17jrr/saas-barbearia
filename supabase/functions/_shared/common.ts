@@ -1,4 +1,4 @@
-// Utilitários compartilhados das Edge Functions do BarberSaaS.
+// Utilitários compartilhados das Edge Functions do VS Agenda.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.95.0';
 
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ??

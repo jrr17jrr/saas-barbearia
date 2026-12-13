@@ -62,7 +62,7 @@ async function main({ supabase, shop, user }) {
       enabled: ['<span class="badge ok">Notificações ativadas</span><span class="badge">Dispositivo registrado</span>', ""],
       default: ['<span class="badge warn">Notificações desativadas</span>', "Toque em “Ativar notificações” e permita quando o navegador perguntar."],
       granted_no_sub: ['<span class="badge warn">Permitido, mas aparelho não registrado</span>', "Toque em “Ativar notificações” para registrar este aparelho."],
-      denied: ['<span class="badge off">Permissão negada</span>', isIOS() ? "Abra Ajustes → Notificações → BarberSaaS e permita as notificações." : "Libere as notificações nas configurações do site no navegador (ícone de cadeado ao lado do endereço) e recarregue."],
+      denied: ['<span class="badge off">Permissão negada</span>', isIOS() ? "Abra Ajustes → Notificações → VS Agenda e permita as notificações." : "Libere as notificações nas configurações do site no navegador (ícone de cadeado ao lado do endereço) e recarregue."],
       unsupported: ['<span class="badge off">Não suportado</span>', st.message || "Este navegador não suporta notificações push."],
       error: ['<span class="badge off">Erro ao verificar</span>', st.message || "Tente novamente em instantes."],
     };
@@ -180,7 +180,7 @@ async function main({ supabase, shop, user }) {
       toast(sel.value ? "Usuário ligado ao profissional da agenda." : "Vínculo com a agenda removido.", "success"); loadUsers();
     });
     box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-      if (!(await confirmDialog({ title: "Remover acesso", message: "Esta pessoa perderá o acesso ao painel desta barbearia. Agendamentos, clientes e histórico continuam salvos.", confirmText: "Remover", danger: true }))) return;
+      if (!(await confirmDialog({ title: "Remover acesso", message: "Esta pessoa perderá o acesso ao painel desta empresa. Agendamentos, clientes e histórico continuam salvos.", confirmText: "Remover", danger: true }))) return;
       const { error: e } = await supabase.rpc("shop_remove_member", { p_shop_id: shop.id, p_user_id: b.dataset.rm });
       if (e) return notifyError(e);
       toast("Acesso removido.", "success"); loadUsers();

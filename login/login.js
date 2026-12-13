@@ -45,7 +45,7 @@ function setMode(m) {
   $("password").required = m !== "forgot";
   submit.textContent = m === "forgot" ? "Enviar link de redefinição" : "Entrar";
   $("forgot").textContent = m === "forgot" ? "Voltar para o login" : "Esqueci minha senha";
-  $("subtitle").textContent = m === "forgot" ? "Informe seu e-mail para receber o link de redefinição." : "Entre para administrar sua barbearia.";
+  $("subtitle").textContent = m === "forgot" ? "Informe seu e-mail para receber o link de redefinição." : "Entre para administrar seu negócio.";
   say("");
 }
 $("forgot").onclick = () => setMode(mode === "forgot" ? "login" : "forgot");

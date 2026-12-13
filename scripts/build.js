@@ -18,7 +18,8 @@ export const PWA_HEAD = [
   '<meta name="mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
-  '<meta name="apple-mobile-web-app-title" content="BarberSaaS">',
+  '<meta name="apple-mobile-web-app-title" content="VS Agenda">',
+  '<meta name="application-name" content="VS Agenda">',
 ].join('');
 
 function version() {

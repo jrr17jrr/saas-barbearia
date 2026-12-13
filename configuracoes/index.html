@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Configurações | BarberSaaS</title>
+<title>Configurações | VS Agenda</title>
 <!-- pwa-head -->
 <link rel="stylesheet" href="/menu.css">
 <link rel="stylesheet" href="/configuracões/config.css">
@@ -30,11 +30,11 @@
 </head>
 <body>
 <div class="layout">
-  <aside class="sidebar"><div class="logo"><h2>Barber<span>SaaS</span></h2></div><nav class="menu"></nav></aside>
+  <aside class="sidebar"><div class="logo"><h2>VS <span>Agenda</span></h2></div><nav class="menu"></nav></aside>
   <button class="menu-mobile" id="menuBtn" type="button">☰</button>
   <div class="overlay" id="overlay"></div>
   <main class="content">
-    <section class="topbar"><div><h1>Configurações</h1><p>Gerencie sua barbearia, notificações e conta.</p></div></section>
+    <section class="topbar"><div><h1>Configurações</h1><p>Gerencie sua empresa, notificações e conta.</p></div></section>
     <div class="settings-grid">
       <div class="box" id="notificacoes">
         <h2>Notificações no celular</h2>
@@ -51,7 +51,7 @@
         <button type="button" class="ui-btn small" id="pushDisable">Desativar neste aparelho</button>
       </div>
       <div class="box" id="shopDataBox">
-        <h2>Dados da barbearia</h2>
+        <h2>Dados da empresa</h2>
         <label class="ui-field">Nome<input id="fName" maxlength="80"></label>
         <label class="ui-field">WhatsApp<input id="fWhats" inputmode="tel"></label>
         <label class="ui-field">E-mail de contato<input id="fEmail" type="email" maxlength="120"></label>
@@ -66,7 +66,7 @@
       </div>
       <div class="box">
         <h2>Aplicativo</h2>
-        <p class="hint" id="installHint">Instale o BarberSaaS no celular para abrir como aplicativo e receber notificações.</p>
+        <p class="hint" id="installHint">Instale o VS Agenda no celular para abrir como aplicativo e receber notificações.</p>
         <button type="button" class="btn-primary" id="installBtn" hidden>Instalar aplicativo</button>
       </div>
       <div class="box">
@@ -79,7 +79,7 @@
       </div>
       <div class="box box-full" id="usersBox" hidden>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Usuários e permissões</h2><button type="button" class="ui-btn primary small" id="addUser">+ Adicionar usuário</button></div>
-        <p class="hint" style="margin:8px 0 10px"><b>Proprietário</b>: acesso total e gestão de usuários. <b>Gerente</b>: tudo, exceto usuários. <b>Barbeiro</b>: agenda, clientes e bloqueios de horário (sem financeiro e sem configurações da barbearia).</p>
+        <p class="hint" style="margin:8px 0 10px"><b>Proprietário</b>: acesso total e gestão de usuários. <b>Gerente</b>: tudo, exceto usuários. <b>Barbeiro</b>: agenda, clientes e bloqueios de horário (sem financeiro e sem configurações da empresa).</p>
         <div class="members" id="usersList"></div>
       </div>
     </div>

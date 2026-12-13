@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Meu site | BarberSaaS</title>
+<title>Meu site | VS Agenda</title>
 <!-- pwa-head -->
 <link rel="stylesheet" href="/menu.css">
 <link rel="stylesheet" href="editarlink.css">
@@ -13,7 +13,7 @@
 </head>
 <body>
 <div class="layout">
-  <aside class="sidebar"><div class="logo"><h2>Barber<span>SaaS</span></h2></div><nav class="menu"></nav></aside>
+  <aside class="sidebar"><div class="logo"><h2>VS <span>Agenda</span></h2></div><nav class="menu"></nav></aside>
   <button class="menu-mobile" id="menuBtn" type="button">☰</button>
   <div class="overlay" id="overlay"></div>
   <main class="content"><div class="container">
@@ -26,8 +26,8 @@
     <div class="site-toggle"><div><b>Site público ativo</b><br><small class="ui-muted">Desative para pausar o agendamento pelo site.</small></div><label class="switch"><input type="checkbox" id="siteEnabled" aria-label="Site público ativo"><span></span></label></div>
     <div class="linkbox"><code id="publicLink">—</code><button type="button" class="secondary" id="copyLink">Copiar link</button><a class="secondary" id="shareWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar no WhatsApp</a></div>
   </section>
-  <section class="card"><div class="section-title"><div><h2>Perfil da barbearia</h2><p>Identidade e informações principais.</p></div></div>
-    <div class="logo-area"><img id="logoPreview" src="/img/logo.png" alt="Logo da barbearia"><label class="upload-btn">Alterar logo<input id="logoInput" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="secondary" id="removeLogo">Remover</button></div>
+  <section class="card"><div class="section-title"><div><h2>Perfil do negócio</h2><p>Identidade e informações principais.</p></div></div>
+    <div class="logo-area"><img id="logoPreview" src="/img/logo.png" alt="Logo"><label class="upload-btn">Alterar logo<input id="logoInput" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="secondary" id="removeLogo">Remover</button></div>
     <div class="form-grid"><label>Nome<input id="shopName" maxlength="80"></label><label>Status exibido<select id="shopStatus"><option>Aberto agora</option><option>Fechado</option><option>Somente com horário marcado</option><option>Em férias</option></select></label></div>
     <label>Descrição<textarea id="shopDescription" maxlength="300"></textarea></label>
   </section>
@@ -36,13 +36,13 @@
       <button type="button" class="theme-option" data-theme="cyan"><span class="theme-preview"><i style="background:#0b1220"></i><i style="background:#131e31"></i><i style="background:#08a9df"></i></span><b>Ciano</b><small>Moderno</small></button>
       <button type="button" class="theme-option" data-theme="gold"><span class="theme-preview"><i style="background:#0c0c0d"></i><i style="background:#191919"></i><i style="background:#d6a83b"></i></span><b>Dourado</b><small>Premium</small></button>
       <button type="button" class="theme-option" data-theme="light"><span class="theme-preview"><i style="background:#f5f7fa"></i><i style="background:#ffffff"></i><i style="background:#2563eb"></i></span><b>Claro</b><small>Clean</small></button>
-      <button type="button" class="theme-option" data-theme="red"><span class="theme-preview"><i style="background:#0b0b0d"></i><i style="background:#19191d"></i><i style="background:#e63946"></i></span><b>Vermelho</b><small>Classic Barber</small></button>
+      <button type="button" class="theme-option" data-theme="red"><span class="theme-preview"><i style="background:#0b0b0d"></i><i style="background:#19191d"></i><i style="background:#e63946"></i></span><b>Vermelho</b><small>Clássico</small></button>
     </div>
     <div class="color-grid show"><label>Cor principal<input type="color" id="cPrimary"></label><label>Fundo<input type="color" id="cBackground"></label><label>Cards<input type="color" id="cCard"></label></div>
     <div class="live-preview-wrap"><div class="live-preview-head"><div><b>Prévia ao vivo</b><small>Veja como o cliente vai enxergar sua página.</small></div><span>Atualiza automaticamente</span></div>
       <div class="phone-preview" id="livePreview"><div class="preview-page"><img id="previewLogo" class="preview-logo" src="/img/logo.png" alt=""><b id="previewName">Barbearia</b><span id="previewStatus">● Aberto agora</span><div class="preview-info"><i></i><i></i><i></i></div><button type="button" class="preview-cta" tabindex="-1">Agendar agora</button><div class="preview-social" id="previewSocial"><i data-social="instagram">◎</i><i data-social="whatsapp">◌</i><i data-social="facebook">f</i><i data-social="tiktok">♪</i></div><div class="preview-card"><strong>Serviços</strong><div id="previewServices"></div></div></div></div></div>
   </section>
-  <section class="card"><div class="section-title"><div><h2>Informações e redes</h2><p>Ative apenas as redes que a barbearia realmente usa.</p></div></div>
+  <section class="card"><div class="section-title"><div><h2>Informações e redes</h2><p>Ative apenas as redes que o negócio realmente usa.</p></div></div>
     <div class="form-grid"><label>Endereço<input id="address" maxlength="160"></label><label>WhatsApp<input id="whatsapp" inputmode="tel"></label></div>
     <div class="social-settings">
       <div class="social-setting"><div><b>Instagram</b><small>Mostrar no site público</small></div><label class="switch"><input type="checkbox" id="instagramEnabled" aria-label="Mostrar Instagram"><span></span></label><input id="instagram" placeholder="@barbearia ou link" maxlength="120"></div>

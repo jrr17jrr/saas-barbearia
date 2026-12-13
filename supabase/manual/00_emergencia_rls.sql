@@ -1,5 +1,5 @@
 -- =====================================================================
--- BarberSaaS · EMERGÊNCIA · fechar brechas do banco real ANTES do db push
+-- VS Agenda · EMERGÊNCIA · fechar brechas do banco real ANTES do db push
 --
 -- Use SOMENTE se não for possível rodar `npx supabase db push` imediatamente.
 -- Supabase Dashboard → SQL Editor → colar tudo → Run. Pode rodar mais de uma vez.

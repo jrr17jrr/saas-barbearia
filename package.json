@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "BarberSaaS — SaaS multiempresa para barbearias (site estático + Supabase)",
+  "description": "VS Agenda — agendamento online multiempresa (site estático + Supabase)",
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js tests/db-delete.test.js tests/edge-admin-users.test.js tests/push-api.test.js tests/push-keys.test.js tests/ui.test.js tests/e2e.test.js",
     "test:db": "node --test --test-concurrency=1 tests/db.test.js tests/db-upgrade.test.js tests/db-roles.test.js tests/db-delete.test.js",

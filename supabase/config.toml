@@ -1,4 +1,4 @@
-# Configuração do Supabase CLI para o projeto BarberSaaS (idtvkslyyexwbqcgrozh).
+# Configuração do Supabase CLI para o projeto VS Agenda (Supabase "barbersaas", idtvkslyyexwbqcgrozh).
 project_id = "barbersaas"
 
 [auth]

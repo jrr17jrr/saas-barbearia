@@ -1,4 +1,4 @@
-// Cliente Supabase único do BarberSaaS.
+// Cliente Supabase único do VS Agenda.
 // A chave publishable é pública por definição (protegida por RLS). NUNCA colocar service_role/secret aqui.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm";
 

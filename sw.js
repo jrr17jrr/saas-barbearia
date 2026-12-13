@@ -1,4 +1,4 @@
-/* BarberSaaS service worker
+/* VS Agenda service worker
  * - Navegação e arquivos do app: network-first (sempre busca a versão nova; cache só para offline).
  *   Isso evita o "PWA preso em versão antiga".
  * - Supabase/API e outros domínios: nunca interceptados (dados sempre do servidor, sessão intacta).
@@ -70,8 +70,8 @@ self.addEventListener("fetch", event => {
 // ------------------------------------------------------------------ Web Push
 self.addEventListener("push", event => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: "BarberSaaS", body: event.data?.text() || "" }; }
-  const title = data.title || "BarberSaaS";
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: "VS Agenda", body: event.data?.text() || "" }; }
+  const title = data.title || "VS Agenda";
   const options = {
     body: data.body || "",
     icon: "/icons/icon-192.png",

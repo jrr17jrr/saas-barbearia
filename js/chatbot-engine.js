@@ -45,7 +45,7 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
 
   async function start() {
     msgs.innerHTML = ""; opts.innerHTML = ""; state = {};
-    if (!data.services.length) return botSay("No momento não há serviços disponíveis para agendamento online. Entre em contato com a barbearia.", 300);
+    if (!data.services.length) return botSay("No momento não há serviços disponíveis para agendamento online. Entre em contato com o estabelecimento.", 300);
     await botSay(esc(bot.greeting || "Olá! Vou te ajudar a agendar seu horário."), 400);
     await botSay("Qual é o seu nome?", 500);
     askName();
@@ -106,7 +106,7 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
       try {
         const r = await book({ slug, serviceId: state.service.id, startsAt: state.slot.starts_at, name: state.name, whatsapp: state.phone, professionalId: state.pro?.id || state.slot.professional_id, channel: "chatbot" });
         await botSay(`Tudo certo! ✅ Agendamento confirmado.<br><b>${esc(r.service_name)}</b><br>${fmtDate(r.starts_at, tz, { weekday: "long", day: "2-digit", month: "2-digit" })} às ${fmtTime(r.starts_at, tz)}${r.professional_name ? ` com ${esc(r.professional_name)}` : ""}`, 500);
-        await botSay("Se precisar remarcar ou cancelar, fale com a barbearia pelo WhatsApp. Até logo! 👋", 500);
+        await botSay("Se precisar remarcar ou cancelar, fale com o estabelecimento pelo WhatsApp. Até logo! 👋", 500);
         opts.innerHTML = '<button type="button" id="chatAgain">Fazer outro agendamento</button>';
         opts.querySelector("#chatAgain").onclick = start;
       } catch (e) {

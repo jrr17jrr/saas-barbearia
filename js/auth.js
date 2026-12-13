@@ -1,4 +1,4 @@
-// Sessão resiliente do BarberSaaS.
+// Sessão resiliente do VS Agenda.
 //
 // Regras (não desativam nenhuma proteção do Supabase Auth):
 //  - Falha TEMPORÁRIA (sem internet, servidor fora, timeout, lock entre abas) NUNCA desloga
@@ -93,7 +93,7 @@ export async function accessToken() {
  * a cada 20 s e quando o app volta ao primeiro plano.
  */
 export function showReconnectScreen(message = "Não conseguimos falar com o servidor agora. Você continua conectado: assim que a conexão voltar, o painel abre sozinho.") {
-  document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1>
+  document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>VS <span>Agenda</span></h1>
     <h2>Sem conexão</h2><p>${message.replace(/[<>&]/g, "")}</p>
     <div class="ui-actions"><button type="button" class="ui-btn primary" id="reconnectBtn">Tentar novamente</button></div></div></main>`;
   const retry = () => location.reload();

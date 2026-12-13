@@ -1,4 +1,4 @@
-# BarberSaaS — Configuração e operação
+# VS Agenda — Configuração e operação
 
 ## Arquitetura
 - **Frontend**: HTML/CSS/JS puro (ES modules), hospedado na Vercel. `npm run build` copia só os arquivos públicos para `dist/`.

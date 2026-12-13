@@ -1,4 +1,4 @@
-/* BarberSaaS · componentes compartilhados (mesma paleta do painel) */
+/* VS Agenda · componentes compartilhados (mesma paleta do painel) */
 :root{--ui-bg:#0b1220;--ui-card:#141f32;--ui-card2:#1e293b;--ui-field:#0f172a;--ui-border:#334155;--ui-muted:#94a3b8;--ui-primary:#04a4dc;--ui-danger:#ef4444;--ui-ok:#22c55e;--ui-warn:#f59e0b}
 .ui-muted{color:var(--ui-muted)}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}

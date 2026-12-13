@@ -69,7 +69,7 @@ export function applySiteTheme(colors) {
 }
 
 export const unavailableText = reason => ({
-  SHOP_NOT_FOUND: "Barbearia não encontrada. Confira o link recebido.",
-  SHOP_UNAVAILABLE: "Esta barbearia não está recebendo agendamentos online no momento.",
-  FEATURE_UNAVAILABLE: "O agendamento online não está disponível para esta barbearia.",
+  SHOP_NOT_FOUND: "Estabelecimento não encontrado. Confira o link recebido.",
+  SHOP_UNAVAILABLE: "Este estabelecimento não está recebendo agendamentos online no momento.",
+  FEATURE_UNAVAILABLE: "O agendamento online não está disponível para este estabelecimento.",
 }[reason] || "Página indisponível no momento.");

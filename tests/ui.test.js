@@ -62,3 +62,23 @@ test('links curtos /link/:slug e /chat/:slug funcionam com e sem barra final', a
   const sources = cfg.redirects.map(r => r.source);
   for (const s of ['/link/:slug', '/link/:slug/', '/chat/:slug', '/chat/:slug/']) assert.ok(sources.includes(s), `falta redirect ${s}`);
 });
+
+test('marca: nenhum texto visível com BarberSaaS (só identificadores internos)', async () => {
+  const { readFileSync, readdirSync, statSync } = await import('node:fs');
+  const { join, extname } = await import('node:path');
+  const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const skip = new Set(['node_modules', 'dist', '.git', 'tests', 'scripts', 'supabase', 'docs', '.vercel', '.claude']);
+  // identificadores técnicos mantidos de propósito (chaves de storage, cache do SW, cron/Vault, header interno)
+  const internal = /barbersaas[._-](shop|supportShop|seen|notifications|maintenance|dispatch_secret|source|%)|barbersaas-\$\{|"barbersaas-"|x-barbersaas-source/g;
+  const bad = [];
+  const walk = d => { for (const n of readdirSync(d)) { const p = join(d, n); if (skip.has(n)) continue;
+    if (statSync(p).isDirectory()) walk(p);
+    else if (['.html', '.js', '.css', '.webmanifest'].includes(extname(n))) {
+      readFileSync(p, 'utf8').split('\n').forEach((l, i) => { if (/barber\s*-?\s*(<span>)?\s*saas/i.test(l.replace(internal, ''))) bad.push(`${p}:${i + 1}`); });
+    } } };
+  walk(root);
+  assert.deepEqual(bad, []);
+  const m = JSON.parse(readFileSync(join(root, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(m.name, 'VS Agenda');
+  assert.equal(m.short_name, 'VS Agenda');
+});

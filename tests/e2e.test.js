@@ -245,7 +245,7 @@ test('painel DEV: admin vê lista; usuário comum é bloqueado', async () => {
   await page.goto(`${BASE}/dev/`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.shop');
   assert.match(await page.$eval('.shop', e => e.textContent), /barbearia-teste/);
-  await clickText(page, 'button', '+ Nova barbearia');
+  await clickText(page, 'button', '+ Nova empresa');
   assert.ok(await page.$('#eName'));
   assert.deepEqual(page.errors, []);
   await page.close();
@@ -413,7 +413,7 @@ test('painel DEV: cadastro cria barbearia + conta (senha, confirmação, mostrar
   await page.type('#ePw2', 'senha1234');
   await page.select('#ePlan', 'site');
   await page.$eval('#eSave', e => e.click());
-  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Barbearia criada'));
+  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Empresa criada'));
   const c = fnCalls()[0];
   assert.equal(c.body.action, 'create_shop');
   assert.equal(c.body.email, 'carlos@example.com');
@@ -436,7 +436,7 @@ test('painel DEV: editar sem senha mantém a senha; nova senha usa set_owner_acc
   assert.match(await page.$eval('.ui-modal', e => e.textContent), /Conta vinculada/);
   assert.match(await page.$eval('#ePw', e => e.placeholder), /manter/);
   await page.$eval('#eSave', e => e.click());
-  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Barbearia atualizada'), { timeout: 8000 }));
+  await dumpOnFail(page, page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Empresa atualizada'), { timeout: 8000 }));
   const upd = calls.find(x => x.path.endsWith('/admin_update_barbershop') && x.method === 'POST');
   assert.ok(upd && !('owner_email' in upd.body.p_patch), 'e-mail da conta não é sobrescrito pela RPC');
   assert.equal(fnCalls().length, 0, 'sem senha = nenhuma alteração de acesso');
@@ -464,7 +464,7 @@ test('painel DEV: barbearia sem conta aparece no filtro e Edge Function fora do 
   await page.select('#fAccount', 'none');
   assert.match(await page.$eval('#shops', e => e.textContent), /Sem conta de acesso/);
   await page.select('#fAccount', 'ok');
-  assert.match(await page.$eval('#shops', e => e.textContent), /Nenhuma barbearia/);
+  assert.match(await page.$eval('#shops', e => e.textContent), /Nenhuma empresa/);
   await page.select('#fAccount', '');
   await page.$eval('[data-edit]', e => e.click());
   await page.waitForSelector('#eSave'); await modalReady(page);
@@ -555,8 +555,8 @@ test('painel DEV: excluir barbearia exige digitar o nome, avisa que é permanent
   const del = calls.find(c => c.path.endsWith('/admin_delete_barbershop') && c.method === 'POST');
   assert.deepEqual(del.body, { p_id: SHOP_ID, p_confirm_name: 'barbearia temporária' });
   assert.deepEqual(fnCalls()[0].body, { action: 'delete_orphan_users', user_ids: ['u9'] });
-  await page.waitForFunction(() => document.querySelector('#shops').textContent.includes('Nenhuma barbearia cadastrada'));
-  assert.match(await page.$eval('#stats', e => e.textContent), /Barbearias0/);
+  await page.waitForFunction(() => document.querySelector('#shops').textContent.includes('Nenhuma empresa cadastrada'));
+  assert.match(await page.$eval('#stats', e => e.textContent), /Empresas0/);
   assert.deepEqual(page.errors, []);
   await page.close();
 });

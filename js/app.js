@@ -82,7 +82,7 @@ function renderNav(active, shop, isAdmin) {
 }
 
 function fullScreenMessage(title, message, actions = "") {
-  document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>Barber<span>SaaS</span></h1><h2>${esc(title)}</h2><p>${esc(message)}</p><div class="ui-actions">${actions}<button type="button" class="ui-btn" id="fsLogout">Sair</button></div></div></main>`;
+  document.body.innerHTML = `<main class="ui-fullscreen"><div class="ui-fullscreen-card"><h1>VS <span>Agenda</span></h1><h2>${esc(title)}</h2><p>${esc(message)}</p><div class="ui-actions">${actions}<button type="button" class="ui-btn" id="fsLogout">Sair</button></div></div></main>`;
   document.getElementById("fsLogout").onclick = logout;
 }
 
@@ -130,7 +130,7 @@ export async function initPanel({ active, feature } = {}) {
   if (ctxErr || !ctx) {
     // Nunca desloga aqui: erro de rede/servidor ou de RPC não é motivo para encerrar a sessão.
     if (transient || isTransientError(ctxErr)) { showReconnectScreen(); return null; }
-    console.error("[barbersaas] my_context", ctxErr);
+    console.error("[vs-agenda] my_context", ctxErr);
     fullScreenMessage("Não foi possível carregar", errorMessage(ctxErr), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
     return null;
   }
@@ -145,24 +145,24 @@ export async function initPanel({ active, feature } = {}) {
   }
   if (!shopId) {
     if (isAdmin) { location.replace("/dev/"); return null; }
-    fullScreenMessage("Conta sem barbearia vinculada", "Sua conta ainda não foi vinculada a uma barbearia. Fale com a Visionário Dev para concluir a ativação.");
+    fullScreenMessage("Conta sem empresa vinculada", "Sua conta ainda não foi vinculada a uma empresa. Fale com a Visionário Dev para concluir a ativação.");
     return null;
   }
 
   const { data: shop, error: shopErr, transient: shopTransient } = await withFreshSession(() => supabase.rpc("shop_context", { p_shop_id: shopId }));
   if (shopErr || !shop) {
     if (shopTransient || isTransientError(shopErr)) { showReconnectScreen(); return null; }
-    console.error("[barbersaas] shop_context", shopErr);
+    console.error("[vs-agenda] shop_context", shopErr);
     // A barbearia salva deixou de ser acessível (vínculo removido / suporte encerrado):
     // limpa a escolha para o próximo carregamento cair na primeira barbearia válida.
     sessionStorage.removeItem(SUPPORT_KEY); localStorage.removeItem(SHOP_KEY);
-    fullScreenMessage("Barbearia indisponível", errorMessage(shopErr), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
+    fullScreenMessage("Empresa indisponível", errorMessage(shopErr), `<button type="button" class="ui-btn primary" onclick="location.reload()">Tentar novamente</button>`);
     return null;
   }
   if (!support) localStorage.setItem(SHOP_KEY, shop.id);
   if (!isAdmin && (shop.status === "suspended" || shop.status === "cancelled")) {
     fullScreenMessage(shop.status === "suspended" ? "Acesso suspenso" : "Assinatura cancelada",
-      "O acesso ao painel desta barbearia está temporariamente indisponível. Fale com a Visionário Dev para regularizar.",
+      "O acesso ao painel desta empresa está temporariamente indisponível. Fale com a Visionário Dev para regularizar.",
       `<a class="ui-btn primary" href="https://visionariodev.com.br" target="_blank" rel="noopener">Falar com o suporte</a>`);
     return null;
   }
@@ -173,7 +173,7 @@ export async function initPanel({ active, feature } = {}) {
   if (NAV.find(n => n.key === active)?.manage && !canManage(shop)) {
     const main = document.querySelector("main.content .container") || document.querySelector("main.content");
     if (main) main.innerHTML = `<section class="ui-locked"><div>🔒</div><h2>Acesso restrito</h2>
-      <p>Esta área é exclusiva do proprietário e do gerente da barbearia. Seu cargo atual: ${esc(ROLE_LABEL[shop.role] || shop.role)}.</p>
+      <p>Esta área é exclusiva do proprietário e do gerente da empresa. Seu cargo atual: ${esc(ROLE_LABEL[shop.role] || shop.role)}.</p>
       <a class="ui-btn primary" href="/agendamentos/">Ir para a agenda</a></section>`;
     return null;
   }
@@ -217,6 +217,6 @@ export function watchAppointments(shopId, onChange, { debounceMs = 600 } = {}) {
 }
 
 export function notifyError(e, fallback) {
-  console.error("[barbersaas]", e);
+  console.error("[vs-agenda]", e);
   toast(errorMessage(e, fallback), "error", 4500);
 }

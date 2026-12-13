@@ -225,3 +225,16 @@ test('web-push real: chaves VAPID da Vercel geram requisição assinada e cripto
   assert.equal(d.headers['Content-Encoding'], 'aes128gcm');
   assert.equal(d.headers.Urgency, 'high');
 });
+
+test('marca VS Agenda em todos os tipos de push (texto antigo do banco é corrigido no envio)', () => {
+  const p = o => JSON.parse(realLib.payloadFor({ id: 1, url: '/', ...o }));
+  assert.equal(p({ kind: 'test', title: 'BarberSaaS', body: 'As notificações estão funcionando neste aparelho.' }).title, 'VS Agenda');
+  assert.equal(p({ kind: 'test', title: 'Barber SaaS', body: 'x' }).title, 'VS Agenda');
+  assert.equal(p({ kind: 'reminder', title: '', body: 'x' }).title, 'VS Agenda');
+  const nb = p({ kind: 'new_booking', title: 'Novo agendamento!', body: 'João agendou Corte para amanhã às 10:00.', appointment_id: 'a1' });
+  assert.equal(nb.title, 'Novo agendamento!');
+  assert.equal(nb.body, 'João agendou Corte para amanhã às 10:00.');
+  for (const kind of ['new_booking', 'cancellation', 'reschedule', 'reminder', 'test']) {
+    assert.doesNotMatch(JSON.stringify(p({ kind, title: 'BarberSaaS aviso', body: 'do Barber-SaaS' })), /barber[\s-]?saas/i);
+  }
+});

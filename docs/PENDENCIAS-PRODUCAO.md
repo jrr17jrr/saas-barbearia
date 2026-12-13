@@ -1,4 +1,4 @@
-# Pendências de produção — BarberSaaS
+# Pendências de produção — VS Agenda (antigo BarberSaaS)
 
 Atualizado em **2026-12-13**. Aqui ficam só as ações que o assistente **não conseguiu executar**:
 nesta sessão não havia token do Supabase CLI (`AccessTokenRequiredError`) nem extensão do Chrome

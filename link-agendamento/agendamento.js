@@ -189,8 +189,8 @@ function setupBooking(tz) {
     const when = `${fmtDate(r.starts_at, tz, { weekday: "long", day: "2-digit", month: "2-digit" })} às ${fmtTime(r.starts_at, tz)}`;
     const wa = data.shop.whatsapp ? waLink(data.shop.whatsapp, `Olá! Acabei de agendar ${r.service_name} para ${when} pelo site. Nome: ${st.name}.`) : "";
     content.innerHTML = `<div class="booking-success"><div>✓</div><h3>Agendamento confirmado!</h3><p>${esc(r.service_name)}<br>${esc(when)}${r.professional_name ? `<br>com ${esc(r.professional_name)}` : ""}</p>
-      <small>Guarde esta informação. Para remarcar ou cancelar, fale com a barbearia.</small>
-      ${wa ? `<a class="booking-next" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;display:block;text-align:center;margin-top:10px">Avisar a barbearia no WhatsApp</a>` : ""}
+      <small>Guarde esta informação. Para remarcar ou cancelar, fale com o estabelecimento.</small>
+      ${wa ? `<a class="booking-next" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;display:block;text-align:center;margin-top:10px">Avisar o estabelecimento no WhatsApp</a>` : ""}
       <button type="button" class="booking-back" style="margin-top:8px;width:100%">Fechar</button></div>`;
     content.querySelector(".booking-back").onclick = close;
   }

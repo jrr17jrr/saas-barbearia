@@ -89,10 +89,16 @@ export function describePushError(e) {
   return { status, expired, reason: `${status || 'rede'} · ${hint}${detail ? ` (${detail})` : ''}` };
 }
 
+// Nome do produto exibido nas notificações. Textos gravados no banco com a marca antiga
+// (ex.: título da notificação de teste) são corrigidos aqui, no único ponto de envio.
+export const APP_NAME = 'VS Agenda';
+const LEGACY_BRAND = /barber[\s-]?saas/gi;
+const brand = v => String(v ?? '').replace(LEGACY_BRAND, APP_NAME).trim();
+
 export function payloadFor(o) {
   return JSON.stringify({
-    title: o.title, body: o.body, url: o.url, kind: o.kind,
-    tag: o.appointment_id ? `appt-${o.appointment_id}-${o.kind}` : `barbersaas-${o.id}`,
+    title: brand(o.title) || APP_NAME, body: brand(o.body), url: o.url, kind: o.kind,
+    tag: o.appointment_id ? `appt-${o.appointment_id}-${o.kind}` : `vsagenda-${o.id}`,
     appointment_id: o.appointment_id ?? null,
   });
 }

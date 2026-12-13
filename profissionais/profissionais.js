@@ -26,7 +26,7 @@ if (ctx) {
       return `<div class="pro ${x.active ? "" : "inactive"}">${photo ? `<img src="${esc(photo)}" alt="">` : `<div class="ph" aria-hidden="true">${esc(x.name.charAt(0).toUpperCase())}</div>`}
         <div><b>${esc(x.name)}</b> ${x.active ? "" : '<small style="display:inline;color:#fca5a5">· inativo</small>'}
         <small>${esc(x.specialty || "")}${x.phone ? " · " + fmtPhone(x.phone) : ""}</small><small>${esc(svc)}</small>
-        <small>${phours.some(h => h.professional_id === x.id) ? "Horário individual configurado" : "Segue o horário da barbearia"}${x.user_id ? " · possui login" : ""}</small></div>
+        <small>${phours.some(h => h.professional_id === x.id) ? "Horário individual configurado" : "Segue o horário da empresa"}${x.user_id ? " · possui login" : ""}</small></div>
         <div class="row-actions"><button type="button" data-edit="${i}">Editar</button><button type="button" data-hours="${i}">Horários</button><button type="button" data-toggle="${i}">${x.active ? "Desativar" : "Ativar"}</button></div></div>`;
     }).join("");
     box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => edit(pros[+b.dataset.edit]));
@@ -93,12 +93,12 @@ if (ctx) {
     const mine = phours.filter(h => h.professional_id === p.id);
     const order = [1, 2, 3, 4, 5, 6, 0];
     const m = openModal(`${modalHead("Horário de " + p.name, "Horário individual")}
-      <p class="ui-muted">“Igual à barbearia” usa o expediente geral. Escolha “Personalizado” para um horário diferente ou “Folga” para o dia em que não atende.</p>
+      <p class="ui-muted">“Igual à empresa” usa o expediente geral. Escolha “Personalizado” para um horário diferente ou “Folga” para o dia em que não atende.</p>
       <div class="box">${order.map(d => {
         const h = mine.find(x => x.weekday === d);
         const mode = !h ? "shop" : h.is_working ? "custom" : "off";
         return `<div class="hrow" data-day="${d}"><b>${WEEKDAYS[d]}</b><div class="times">
-          <select data-mode aria-label="Modo ${WEEKDAYS[d]}"><option value="shop" ${mode === "shop" ? "selected" : ""}>Igual à barbearia</option><option value="custom" ${mode === "custom" ? "selected" : ""}>Personalizado</option><option value="off" ${mode === "off" ? "selected" : ""}>Folga</option></select>
+          <select data-mode aria-label="Modo ${WEEKDAYS[d]}"><option value="shop" ${mode === "shop" ? "selected" : ""}>Igual à empresa</option><option value="custom" ${mode === "custom" ? "selected" : ""}>Personalizado</option><option value="off" ${mode === "off" ? "selected" : ""}>Folga</option></select>
           <span data-custom ${mode === "custom" ? "" : "hidden"}><input type="time" data-open value="${h?.opens_at?.slice(0, 5) || "09:00"}" aria-label="Início"> até <input type="time" data-close value="${h?.closes_at?.slice(0, 5) || "18:00"}" aria-label="Fim">
           <br><small class="ui-muted">Intervalo:</small> <input type="time" data-bs value="${h?.break_start?.slice(0, 5) || ""}" aria-label="Início do intervalo"> – <input type="time" data-be value="${h?.break_end?.slice(0, 5) || ""}" aria-label="Fim do intervalo"></span></div></div>`;
       }).join("")}</div>

@@ -71,7 +71,7 @@ export function initNotificationCenter({ shop, user, tz = "America/Sao_Paulo" })
       loaded = true;
     } catch (e) {
       // sem rede/migration pendente: o sino fica sem badge, nunca quebra o painel
-      console.warn("[barbersaas] notificações", e?.message || e);
+      console.warn("[vs-agenda] notificações", e?.message || e);
       if (!loaded) { items = []; loaded = true; }
     } finally { loading = false; }
     renderBadge(); if (open) renderList();
