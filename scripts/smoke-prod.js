@@ -92,8 +92,13 @@ await check('Vercel: SUPABASE_SERVICE_ROLE_KEY configurada (dispatcher lê fila 
   return h.serviceRole === true ? true : 'SUPABASE_SERVICE_ROLE_KEY não cadastrada nas variáveis de ambiente da Vercel (Production)';
 });
 await check('Supabase: migration 10 aplicada (pg_net acorda /api/push/dispatch/ da Vercel) + segredo no Vault', async () => {
+  // Sem service role na Vercel ainda dá para saber se a migration existe: anon recebe 404 (não existe) ou permissão negada (existe).
+  const probe = await fetch(`${URL_}/rest/v1/rpc/dispatch_status`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: '{}' });
+  const pj = await probe.json().catch(() => ({}));
+  if (pj.code === 'PGRST202') return 'migration 20261213000100_push_via_vercel.sql pendente no Supabase (dispatch_status não existe)';
+  if (probe.ok) return 'dispatch_status executável por anon (grants errados)';
   const h = await health();
-  if (!h.serviceRole) return 'sem SUPABASE_SERVICE_ROLE_KEY na Vercel não dá para conferir';
+  if (!h.serviceRole) return 'migration aplicada; falta SUPABASE_SERVICE_ROLE_KEY na Vercel para conferir destino e segredo';
   if (!h.database?.ok) return h.database?.error === 'migration_10_pending' ? 'migration 20261213000100_push_via_vercel.sql pendente no Supabase' : `banco: ${h.database?.error}`;
   if (!h.database.targetsVercel) return `pg_net aponta para ${h.database.dispatchTarget}`;
   return h.database.secretPresent ? true : 'segredo barbersaas_dispatch_secret ausente no Vault';
