@@ -5,18 +5,50 @@
 // push é esta aplicação. Nada aqui vai para o navegador (a pasta api/ fica fora do dist/).
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createECDH } from 'node:crypto';
 
 // Valores públicos (os mesmos de supabase-client.js); podem ser sobrescritos por variáveis.
 export const SUPABASE_URL = process.env.SUPABASE_URL || 'https://idtvkslyyexwbqcgrozh.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_egcj7b6mw6w9Q-7obapuMw_yCWxizD1';
 export const DEFAULT_VAPID_SUBJECT = 'mailto:visionariodev@gmail.com';
 
+// Limpa o valor colado no painel da Vercel: aspas, espaços/quebras, "=" e base64 padrão.
+const cleanKey = v => String(v || '').trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '')
+  .replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+/** Ponto P-256 não comprimido (65 bytes, 0x04) que o navegador aceita como applicationServerKey. */
+export function isValidP256PublicKey(key) {
+  const raw = Buffer.from(cleanKey(key), 'base64url');
+  if (raw.length !== 65 || raw[0] !== 4) return false;
+  try { const e = createECDH('prime256v1'); e.generateKeys(); e.computeSecret(raw); return true; } catch { return false; }
+}
+
+/** Chave pública derivada da privada (32 bytes). null se a privada for inválida. */
+export function publicKeyFromPrivate(privateKey) {
+  const raw = Buffer.from(cleanKey(privateKey), 'base64url');
+  if (raw.length !== 32) return null;
+  try { const e = createECDH('prime256v1'); e.setPrivateKey(raw); return e.getPublicKey().toString('base64url'); } catch { return null; }
+}
+
+/**
+ * Configuração VAPID das variáveis da Vercel. A chave pública entregue ao navegador é SEMPRE a
+ * derivada da privada: assim o par nunca fica inconsistente, mesmo se VAPID_PUBLIC_KEY tiver
+ * sido colada errada. `problems` lista só nomes de problema (nunca valores) para o diagnóstico.
+ */
 export function vapidConfig(env = process.env) {
-  const publicKey = String(env.VAPID_PUBLIC_KEY || '').trim();
-  const privateKey = String(env.VAPID_PRIVATE_KEY || '').trim();
-  const subject = String(env.VAPID_SUBJECT || DEFAULT_VAPID_SUBJECT).trim();
-  return { publicKey, privateKey, subject, configured: Boolean(publicKey && privateKey) };
+  const privateKey = cleanKey(env.VAPID_PRIVATE_KEY);
+  const envPublic = cleanKey(env.VAPID_PUBLIC_KEY);
+  let subject = String(env.VAPID_SUBJECT || DEFAULT_VAPID_SUBJECT).trim().replace(/^["']|["']$/g, '') || DEFAULT_VAPID_SUBJECT;
+  const derived = privateKey ? publicKeyFromPrivate(privateKey) : null;
+  const problems = [];
+  if (!privateKey) problems.push('private_key_missing');
+  else if (!derived) problems.push('private_key_invalid');
+  if (envPublic && !isValidP256PublicKey(envPublic)) problems.push('public_key_invalid');
+  else if (envPublic && derived && envPublic !== derived) problems.push('public_key_mismatch');
+  // web-push recusa subject fora do padrão: usa o padrão e avisa no diagnóstico
+  if (!/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(subject)) { problems.push('subject_invalid'); subject = DEFAULT_VAPID_SUBJECT; }
+  const publicKey = derived || '';
+  return { publicKey, privateKey, subject, configured: Boolean(derived), problems };
 }
 
 const serviceKey = (env = process.env) => env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || '';

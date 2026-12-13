@@ -10,6 +10,7 @@ const KEY = /SUPABASE_PUBLISHABLE_KEY = "([^"]+)"/.exec(client)[1];
 const APP = process.env.APP_URL || 'https://saas-barbearia-swart.vercel.app';
 const H = { apikey: KEY, 'Content-Type': 'application/json' };
 const results = [];
+import { isValidP256PublicKey } from '../api/_lib/push.js';
 const check = async (name, fn) => {
   try { const r = await fn(); results.push([r === true ? 'OK ' : 'FALHA', name, r === true ? '' : r]); }
   catch (e) { results.push(['FALHA', name, e.message]); }
@@ -79,11 +80,20 @@ await check('Vercel /api/push/test/: sem login → 401', async () => {
   const r = await fetch(`${APP}/api/push/test/`, { method: 'POST', body: '{"shop_id":"x"}', headers: { 'Content-Type': 'application/json' }, redirect: 'manual' });
   return r.status === 401 ? true : `HTTP ${r.status}`;
 });
-await check('Vercel: VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY configuradas (GET /api/push/public-key/)', async () => {
+await check('Vercel: chave VAPID válida (ponto P-256 aceito pelo navegador) em /api/push/public-key/', async () => {
   const r = await fetch(`${APP}/api/push/public-key/`, { redirect: 'manual' });
-  if (r.status === 503) return 'VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não cadastradas nas variáveis de ambiente da Vercel (Production) ou deploy anterior ao cadastro';
   const j = await r.json().catch(() => ({}));
-  return r.ok && typeof j.publicKey === 'string' && j.publicKey.length > 60 ? true : `HTTP ${r.status}`;
+  if (!r.ok) return j.error === 'vapid_invalid' ? 'VAPID_PRIVATE_KEY inválida na Vercel (gere um par novo)' : `HTTP ${r.status} ${j.error || ''}`;
+  if (!isValidP256PublicKey(j.publicKey)) return 'chave pública entregue NÃO é um ponto P-256 válido (applicationServerKey seria recusada)';
+  const h = await (await fetch(`${APP}/api/push/health/`, { redirect: 'manual' })).json().catch(() => ({}));
+  const warn = (h.vapidProblems || []).filter(p => p !== 'public_key_invalid' && p !== 'public_key_mismatch');
+  return warn.length ? `VAPID: ${warn.join(', ')}` : true;
+});
+await check('Supabase: migration 11 aplicada (central de notificações: shop_notifications_list recusa anon)', async () => {
+  const r = await fetch(`${URL_}/rest/v1/rpc/shop_notifications_list`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_shop_id: '00000000-0000-4000-8000-000000000000' }) });
+  const j = await r.json().catch(() => ({}));
+  if (j.code === 'PGRST202') return 'migration 20261213000200_notification_center.sql pendente no Supabase';
+  return r.ok ? 'shop_notifications_list executável por anon (grants errados)' : true;
 });
 let pushHealth = null;
 const health = async () => (pushHealth ??= await (await fetch(`${APP}/api/push/health/`, { redirect: 'manual' })).json().catch(() => ({})));

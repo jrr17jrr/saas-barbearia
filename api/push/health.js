@@ -7,7 +7,8 @@ export const deps = { lib, env: process.env };
 export default async function handler(req, res) {
   const { lib, env } = deps;
   if (req.method !== 'GET') return lib.send(res, 405, { error: 'method_not_allowed' });
-  const out = { vapid: lib.vapidConfig(env).configured, serviceRole: lib.serviceRoleConfigured(env), database: null };
+  const vc = lib.vapidConfig(env);
+  const out = { vapid: vc.configured, vapidProblems: vc.problems, serviceRole: lib.serviceRoleConfigured(env), database: null };
   const db = lib.adminClient(env);
   if (db) {
     await lib.ensureDispatchConfigured(db, { env }).catch(() => undefined);

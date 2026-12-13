@@ -79,7 +79,7 @@ async function main({ supabase, shop, user }) {
   $("pushEnable").onclick = e => withBusy(e.target, async () => {
     try { await enablePush(shop.id); toast("Notificações ativadas neste aparelho.", "success"); }
     catch (err) {
-      const msg = err.code === "denied" ? "Permissão não concedida." : err.code === "vapid_not_configured" ? "As notificações ainda não foram configuradas no servidor (chaves VAPID). Fale com o suporte." : err.message || "Não foi possível ativar.";
+      const msg = err.code === "denied" ? "Permissão não concedida." : err.code === "vapid_not_configured" ? "As notificações ainda não foram configuradas no servidor (chaves VAPID). Fale com o suporte." : err.code === "vapid_invalid" ? "A chave de notificações do servidor está inválida. Fale com o suporte." : err.message || "Não foi possível ativar.";
       toast(msg, "error", 6000);
     }
     renderPush();
@@ -91,7 +91,7 @@ async function main({ supabase, shop, user }) {
       else if (r.sent > 0) toast(`Notificação enviada para ${r.sent} de ${r.devices} aparelho(s).`, "success");
       else toast("Nenhum aparelho recebeu. A inscrição pode ter expirado — ative novamente.", "error", 6000);
     } catch (err) {
-      toast({ NO_DEVICE: "Ative as notificações neste aparelho primeiro.", RATE_LIMIT: "Muitos testes seguidos. Aguarde alguns minutos.", vapid_not_configured: "Chaves VAPID não configuradas no servidor." }[err.code] || "Falha ao enviar o teste.", "error", 6000);
+      toast({ NO_DEVICE: "Ative as notificações neste aparelho primeiro.", RATE_LIMIT: "Muitos testes seguidos. Aguarde alguns minutos.", vapid_not_configured: "Chaves VAPID não configuradas no servidor.", vapid_invalid: "Chave VAPID inválida no servidor." }[err.code] || "Falha ao enviar o teste.", "error", 6000);
     }
     renderPush();
   }, "Enviando...");

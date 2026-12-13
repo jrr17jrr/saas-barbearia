@@ -7,6 +7,6 @@ export default function handler(req, res) {
   const { lib, env } = deps;
   if (req.method !== 'GET') return lib.send(res, 405, { error: 'method_not_allowed' });
   const vapid = lib.vapidConfig(env);
-  if (!vapid.configured) return lib.send(res, 503, { error: 'vapid_not_configured' });
+  if (!vapid.configured) return lib.send(res, 503, { error: vapid.problems.includes('private_key_invalid') ? 'vapid_invalid' : 'vapid_not_configured' });
   return lib.send(res, 200, { publicKey: vapid.publicKey });
 }

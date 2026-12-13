@@ -8,10 +8,12 @@ import publicKey, { deps as keyDeps } from '../api/push/public-key.js';
 import health, { deps as healthDeps } from '../api/push/health.js';
 
 const SECRET = 'a'.repeat(64);
-const PRIV = 'PRIVATE-KEY-NEVER-LEAKS-xxxxxxxxxxxxxxxxxxxx';
+import webpushLib from 'web-push';
+const PAIR = webpushLib.generateVAPIDKeys();
+const PRIV = PAIR.privateKey;
 const SVC = 'SERVICE-ROLE-NEVER-LEAKS';
 const SHOP = '11111111-1111-4111-8111-111111111111';
-const ENV = { VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: PRIV, SUPABASE_SERVICE_ROLE_KEY: SVC };
+const ENV = { VAPID_PUBLIC_KEY: PAIR.publicKey, VAPID_PRIVATE_KEY: PRIV, SUPABASE_SERVICE_ROLE_KEY: SVC };
 
 let calls, sent, rpcImpl;
 function fakeDb() {
@@ -161,6 +163,29 @@ test('chave pública: 503 sem VAPID, 200 só com a chave pública', async () => 
   assert.equal(r.statusCode, 200);
   assert.equal(r.json.publicKey, ENV.VAPID_PUBLIC_KEY);
   assert.ok(!r.body.includes(PRIV));
+});
+
+test('chave pública: VAPID_PUBLIC_KEY inválida/de outro par é corrigida pela derivada da privada', async () => {
+  const other = webpushLib.generateVAPIDKeys().publicKey;
+  for (const [bad, problem] of [['B'.repeat(87), 'public_key_invalid'], [other, 'public_key_mismatch']]) {
+    keyDeps.env = { ...ENV, VAPID_PUBLIC_KEY: bad };
+    const r = res(); publicKey(req('GET'), r);
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.json.publicKey, PAIR.publicKey, 'entrega a chave que casa com a privada');
+    assert.ok(realLib.isValidP256PublicKey(r.json.publicKey));
+    assert.deepEqual(realLib.vapidConfig(keyDeps.env).problems, [problem]);
+  }
+  // valor colado com aspas, quebra de linha, "=" e base64 padrão
+  const messy = `"${PAIR.privateKey.replace(/-/g, '+').replace(/_/g, '/')}=\n"`;
+  const vc = realLib.vapidConfig({ VAPID_PRIVATE_KEY: messy, VAPID_PUBLIC_KEY: ` ${PAIR.publicKey}\n`, VAPID_SUBJECT: 'visionariodev@gmail.com' });
+  assert.equal(vc.publicKey, PAIR.publicKey);
+  assert.deepEqual(vc.problems, ['subject_invalid']);
+  assert.equal(vc.subject, realLib.DEFAULT_VAPID_SUBJECT);
+  // privada inválida → 503 claro, sem vazar nada
+  keyDeps.env = { ...ENV, VAPID_PRIVATE_KEY: 'curta-demais' };
+  const r = res(); publicKey(req('GET'), r);
+  assert.equal(r.statusCode, 503);
+  assert.equal(r.json.error, 'vapid_invalid');
 });
 
 test('health: só booleanos/contagens; detecta migration 10 pendente', async () => {

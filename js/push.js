@@ -74,7 +74,21 @@ export async function enablePush(shopId) {
   if (sub && sub.options?.applicationServerKey && b64(sub.options.applicationServerKey) !== publicKey.replace(/=+$/, "")) {
     await sub.unsubscribe(); sub = null;
   }
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+  let serverKey;
+  try { serverKey = urlBase64ToUint8Array(String(publicKey || "").trim()); } catch { serverKey = null; }
+  // ponto P-256 não comprimido: 65 bytes começando em 0x04
+  if (!serverKey || serverKey.length !== 65 || serverKey[0] !== 4) throw Object.assign(new Error("Chave de notificação do servidor inválida."), { code: "vapid_invalid" });
+  if (!sub) {
+    try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey }); }
+    catch (e) {
+      if (/applicationServerKey|P-256|public key/i.test(String(e?.message))) throw Object.assign(new Error("Chave de notificação do servidor inválida."), { code: "vapid_invalid" });
+      // assinatura antiga presa no navegador (ex.: chave trocada): limpa e tenta uma vez
+      const old = await reg.pushManager.getSubscription();
+      if (!old) throw e;
+      await old.unsubscribe().catch(() => {});
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey });
+    }
+  }
   const json = sub.toJSON();
   const { error } = await supabase.rpc("save_push_subscription", {
     p_shop_id: shopId, p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth,
