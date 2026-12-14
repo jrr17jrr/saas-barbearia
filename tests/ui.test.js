@@ -82,3 +82,11 @@ test('marca: nenhum texto visível com BarberSaaS (só identificadores internos)
   assert.equal(m.name, 'VS Agenda');
   assert.equal(m.short_name, 'VS Agenda');
 });
+
+test('PWA iOS: botões fixos do topo respeitam a safe area (viewport-fit=cover)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+  for (const sel of ['.menu-mobile', '.notif-bell'])
+    assert.match(css, new RegExp(`\\${sel}\\{top:max\\(18px,calc\\(env\\(safe-area-inset-top`), `${sel} sem safe-area-inset-top`);
+  assert.match(css, /\.content\{padding-top:max\(78px,calc\(env\(safe-area-inset-top/);
+});

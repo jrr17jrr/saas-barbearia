@@ -129,3 +129,15 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
  .notif-panel{right:10px;left:10px;width:auto;top:72px;max-height:calc(100dvh - 90px)}
  body.has-support-banner .notif-bell{top:56px}
 }
+/* iOS PWA (viewport-fit=cover + status bar black-translucent): a página é desenhada sob a status bar.
+   Os botões fixos do topo descem para logo abaixo dela; sem safe area (Android, desktop, Safari em aba) os
+   valores max() caem nos originais (18px / 78px / 72px). O conteúdo só desce o necessário para manter a
+   mesma distância de antes entre os botões e o título. */
+@media(max-width:768px){
+ .menu-mobile{top:max(18px,calc(env(safe-area-inset-top,0px) + 8px));left:max(18px,calc(env(safe-area-inset-left,0px) + 8px))}
+ .notif-bell{top:max(18px,calc(env(safe-area-inset-top,0px) + 8px));right:max(18px,calc(env(safe-area-inset-right,0px) + 8px))}
+ .notif-panel{top:max(72px,calc(env(safe-area-inset-top,0px) + 62px))}
+ .content{padding-top:max(78px,calc(env(safe-area-inset-top,0px) + 68px))}
+ .support-banner{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+ body.has-support-banner .notif-bell{top:calc(56px + env(safe-area-inset-top,0px))}
+}
