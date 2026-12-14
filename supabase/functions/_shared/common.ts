@@ -2,7 +2,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.95.0';
 
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ??
-  'https://saas-barbearia-swart.vercel.app,http://localhost:4173,http://127.0.0.1:4173').split(',').map(s => s.trim());
+  'https://vsagenda.sitevs.com.br,https://saas-barbearia-swart.vercel.app,http://localhost:4173,http://127.0.0.1:4173').split(',').map(s => s.trim());
 
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';

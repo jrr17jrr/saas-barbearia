@@ -2,8 +2,9 @@
 project_id = "barbersaas"
 
 [auth]
-site_url = "https://saas-barbearia-swart.vercel.app"
+site_url = "https://vsagenda.sitevs.com.br"
 additional_redirect_urls = [
+  "https://vsagenda.sitevs.com.br/**",
   "https://saas-barbearia-swart.vercel.app/**",
   "http://localhost:4173/**",
   "http://127.0.0.1:4173/**"

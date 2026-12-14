@@ -143,6 +143,15 @@ await check('Vercel: site no ar e service worker sem cache', async () => {
   if (!sw.ok) return `sw.js HTTP ${sw.status}`;
   return /no-cache|no-store/.test(sw.headers.get('cache-control') || '') ? true : 'sw.js com cache';
 });
+await check('Domínio vsagenda.sitevs.com.br: mesma versão publicada e admin-users aceita a origem (CORS)', async () => {
+  const NEW = 'https://vsagenda.sitevs.com.br';
+  const [a, b] = await Promise.all([APP, NEW].map(async h => /VERSION\s*=\s*["']([^"']+)/.exec(await (await fetch(`${h}/sw.js`)).text())?.[1]));
+  if (!b) return `${NEW} não respondeu o sw.js`;
+  if (a !== b) return `versões diferentes: ${APP} ${a} × ${NEW} ${b}`;
+  const r = await fetch(`${URL_}/functions/v1/admin-users`, { method: 'OPTIONS', headers: { Origin: NEW, 'Access-Control-Request-Method': 'POST' } });
+  const allow = r.headers.get('access-control-allow-origin');
+  return allow === NEW ? true : `admin-users responde Allow-Origin ${allow} → no Supabase, em Edge Functions → Secrets, defina ALLOWED_ORIGINS incluindo ${NEW}`;
+});
 await check('Vercel: manifest PWA', async () => {
   const r = await fetch(`${APP}/manifest.webmanifest`);
   const j = await r.json();
