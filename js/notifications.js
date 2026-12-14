@@ -91,7 +91,7 @@ export function initNotificationCenter({ shop, user, tz = "America/Sao_Paulo" })
     open = v;
     panel.hidden = !v; backdrop.hidden = !v;
     bell.setAttribute("aria-expanded", String(v));
-    document.body.classList.toggle("notif-open", v);
+    document.body.classList.toggle("notif-panel-open", v);
     if (v) { renderList(); load(); $("notifClose").focus(); } else bell.focus();
   }
   bell.onclick = () => setOpen(!open);

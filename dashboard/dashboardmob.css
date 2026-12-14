@@ -425,3 +425,14 @@
 
 
 }
+/* Mobile compacto: cards ~25% mais baixos (só espaçamentos e ícone; sem altura fixa) */
+@media(max-width:768px){
+    .cards{gap:10px;margin-bottom:22px}
+    .card{padding:12px 16px;gap:14px;border-radius:16px}
+    .card .icon{width:46px;height:46px;border-radius:12px;flex:none}
+    .card .icon svg{width:21px;height:21px}
+    .card span{font-size:13px;line-height:1.35}
+    .card h2{font-size:26px;line-height:1.1;margin:2px 0 1px}
+    .card small{font-size:12px;line-height:1.35}
+    .new-btn{padding-top:11px;padding-bottom:11px}
+}

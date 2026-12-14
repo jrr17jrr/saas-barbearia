@@ -90,3 +90,12 @@ test('PWA iOS: botões fixos do topo respeitam a safe area (viewport-fit=cover)'
     assert.match(css, new RegExp(`\\${sel}\\{top:max\\(18px,calc\\(env\\(safe-area-inset-top`), `${sel} sem safe-area-inset-top`);
   assert.match(css, /\.content\{padding-top:max\(78px,calc\(env\(safe-area-inset-top/);
 });
+
+test('Central de Notificações: classe do body não reaproveita estilo de item (fundo continua escuro)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const js = readFileSync(new URL('../js/notifications.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+  const cls = js.match(/document\.body\.classList\.toggle\("([^"]+)"/)[1];
+  assert.doesNotMatch(css, new RegExp(`(^|[},\\s])\\.${cls}\\b`, 'm'), `.${cls} tem estilo próprio e vazaria para o <body>`);
+  assert.match(readFileSync(new URL('../menu.css', import.meta.url), 'utf8'), /html\{background:#0b1220\}/);
+});

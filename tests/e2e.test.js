@@ -634,6 +634,7 @@ test('central de notificações: badge, lista, marcar lida/todas e abrir o agend
   assert.match(await page.$eval('#notifBell', e => e.getAttribute('aria-label')), /2 não lidas/);
   await page.click('#notifBell');
   await page.waitForSelector('#notifPanel:not([hidden]) .notif-open');
+  await page.waitForNetworkIdle({ idleTime: 150 }); // abrir recarrega a lista (load) e recria os itens
   assert.equal(await page.$$eval('.notif-item.unread', e => e.length), 2);
   await shot(page, 'mobile-notificacoes');
   assert.match(await page.$eval('#notifList', e => e.textContent), /Junior agendou Corte para amanhã às 09:15/);
@@ -658,6 +659,7 @@ test('central de notificações: badge, lista, marcar lida/todas e abrir o agend
   assert.equal(await page.$eval('#notifPanel', e => e.hidden), true);
   await page.click('#notifBell');
   await page.waitForSelector('#notifPanel:not([hidden]) .notif-open');
+  await page.waitForNetworkIdle({ idleTime: 150 }); // abrir recarrega a lista (load) e recria os itens
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('.notif-open[data-id="11"]')]);
   assert.equal(new URL(page.url()).pathname, '/agendamentos/');
   await page.waitForSelector('.ui-modal', { timeout: 8000 });
