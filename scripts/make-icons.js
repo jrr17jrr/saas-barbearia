@@ -36,6 +36,8 @@ export const ICONS = [
   { file: 'favicon-32.png', size: 32, crop: MARK, scale: 1 },
   { file: 'favicon-16.png', size: 16, crop: MARK, scale: 1 },
   { file: 'badge-96.png', size: 96, crop: MARK, scale: 0.9, mode: 'badge' },
+  // logo padrão das empresas sem logo própria (exibida em círculo no site, chatbot e "Meu site")
+  { file: 'logo.png', dir: 'img', size: 512, crop: INNER, scale: 0.84, cornerMask: 0.2 },
 ];
 
 // ICO com imagens PNG embutidas (aceito por todos os navegadores atuais)
@@ -96,7 +98,7 @@ if (process.argv[1]?.endsWith('make-icons.js')) {
       return fin.toDataURL('image/png').split(',')[1];
     }, src, job);
     out[job.file] = Buffer.from(b64, 'base64');
-    writeFileSync(join('icons', job.file), out[job.file]);
+    writeFileSync(join(job.dir || 'icons', job.file), out[job.file]);
     console.log('ok', job.file);
   }
   writeFileSync('favicon.ico', ico([{ size: 16, data: out['favicon-16.png'] }, { size: 32, data: out['favicon-32.png'] }, { size: 48, data: out['favicon-48.png'] }]));
