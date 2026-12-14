@@ -10,7 +10,7 @@ const CACHE = `barbersaas-${VERSION}`;
 const PRECACHE = [
   "/offline.html", "/menu.css", "/ui.css", "/menu.js", "/supabase-client.js",
   "/js/app.js", "/js/auth.js", "/js/accounts.js", "/js/ui.js", "/js/pwa.js", "/js/push.js", "/js/push-keys.js", "/js/notifications.js",
-  "/icons/icon-192.png", "/icons/icon-512.png", "/manifest.webmanifest",
+  "/icons/app-192.png", "/icons/app-512.png", "/icons/badge-96.png", "/manifest.webmanifest",
 ];
 
 self.addEventListener("install", event => {
@@ -74,8 +74,8 @@ self.addEventListener("push", event => {
   const title = data.title || "VS Agenda";
   const options = {
     body: data.body || "",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    icon: "/icons/app-192.png",     // logo VS Agenda
+    badge: "/icons/badge-96.png",   // silhueta monocromática (barra de status do Android)
     tag: data.tag || undefined,
     renotify: !!data.tag,
     data: { url: data.url || "/agendamentos/", appointment_id: data.appointment_id || null },

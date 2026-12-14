@@ -262,6 +262,20 @@ test('PWA: manifest válido, service worker ativo e páginas privadas com tags',
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.scope, '/');
   assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
+  assert.equal(manifest.name, 'VS Agenda');
+  // ícones do VS Agenda: todos existem, são PNG e têm o tamanho declarado
+  const pngSize = async url => page.evaluate(async u => {
+    const r = await fetch(u); if (!r.ok) return `HTTP ${r.status}`;
+    const b = new DataView(await r.arrayBuffer()); return b.getUint32(0) === 0x89504e47 ? `${b.getUint32(16)}x${b.getUint32(20)}` : 'não é PNG';
+  }, url);
+  for (const i of manifest.icons) assert.equal(await pngSize(i.src), i.sizes, i.src);
+  for (const p of ['any', 'maskable']) for (const s of ['192x192', '512x512']) assert.ok(manifest.icons.some(i => i.purpose === p && i.sizes === s), `${p} ${s}`);
+  const apple = await page.$eval('link[rel=apple-touch-icon]', e => e.getAttribute('href'));
+  assert.equal(await pngSize(apple), '180x180');
+  assert.equal(await pngSize('/icons/favicon-32.png'), '32x32');
+  assert.equal(await pngSize('/icons/badge-96.png'), '96x96');
+  const ico = await page.evaluate(async () => { const r = await fetch('/favicon.ico'); const b = new DataView(await r.arrayBuffer()); return [r.status, b.getUint16(2, true), b.getUint16(4, true)]; });
+  assert.deepEqual(ico, [200, 1, 3], 'favicon.ico com 16, 32 e 48');
   const swState = await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return r.active?.state; });
   assert.equal(swState, 'activated');
   const sw = await page.evaluate(async () => (await fetch('/sw.js')).text());

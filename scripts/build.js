@@ -8,13 +8,15 @@ import { execSync } from 'node:child_process';
 const root = process.cwd();
 const out = join(root, 'dist');
 const EXCLUDE = new Set(['dist', 'node_modules', '.git', '.github', '.vercel', 'supabase', 'tests', 'scripts', 'docs', 'paginas', 'test-results', 'api']);
-const EXCLUDE_FILES = new Set(['package.json', 'package-lock.json', 'vercel.json', '.gitignore', '.gitattributes', 'README.md', 'teste.css']);
+const EXCLUDE_FILES = new Set(['package.json', 'package-lock.json', 'vercel.json', '.gitignore', '.gitattributes', 'README.md', 'teste.css', 'icon-app.png']);
 
 export const PWA_HEAD = [
   '<meta name="theme-color" content="#0b1220">',
   '<link rel="manifest" href="/manifest.webmanifest">',
-  '<link rel="icon" href="/icons/favicon-32.png" sizes="32x32">',
-  '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
+  '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">',
+  '<link rel="icon" type="image/png" href="/icons/favicon-32.png" sizes="32x32">',
+  '<link rel="icon" type="image/png" href="/icons/app-192.png" sizes="192x192">',
+  '<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">',
   '<meta name="mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
