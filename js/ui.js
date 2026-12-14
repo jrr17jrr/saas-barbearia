@@ -223,3 +223,17 @@ export function socialUrl(kind, value) {
   if (kind === "facebook") return `https://facebook.com/${handle}`;
   return "";
 }
+
+/** Avatar do assistente: foto (circular, sem distorção) ou, sem foto / se a imagem falhar, a inicial do nome. */
+export function renderAvatar(el, url, name) {
+  const initial = (String(name || "").trim().charAt(0) || "A").toUpperCase();
+  const src = safeUrl(url);
+  if (src && el.dataset.photo === src && el.querySelector("img")) return; // mesma foto já exibida
+  el.dataset.photo = src;
+  el.classList.toggle("has-photo", !!src);
+  if (!src) { el.textContent = initial; return; }
+  const img = document.createElement("img");
+  img.alt = ""; img.decoding = "async"; img.src = src;
+  img.onerror = () => { el.classList.remove("has-photo"); el.dataset.photo = ""; el.textContent = initial; };
+  el.replaceChildren(img);
+}

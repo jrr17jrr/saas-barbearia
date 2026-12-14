@@ -1,5 +1,6 @@
 import { initPanel, notifyError } from "/js/app.js";
-import { toast, withBusy, THEMES, isLightColor } from "/js/ui.js";
+import { toast, withBusy, THEMES, isLightColor, renderAvatar, errorMessage } from "/js/ui.js";
+import { uploadShopImage, deleteShopImage } from "/js/upload.js";
 
 const ctx = await initPanel({ active: "chatbot", feature: "chatbot" });
 if (ctx && !ctx.locked) main(ctx);
@@ -24,11 +25,19 @@ async function main({ supabase, shop }) {
   $("greeting").value = set.chatbot_greeting || "Olá! Vou te ajudar a agendar seu horário.";
   $("syncWithSite").checked = set.chatbot_sync_with_site !== false;
 
+  // Foto do assistente (barbershop_settings.chatbot_avatar_url). Independente da logo do estabelecimento.
+  // Se o banco ainda não tem a coluna (migration 20261214000100 não aplicada), a seção fica oculta.
+  const photoEnabled = "chatbot_avatar_url" in set;
+  let savedPhoto = set.chatbot_avatar_url || null, photo = savedPhoto;
+  $("botPhoto").hidden = !photoEnabled;
+
   function colorsNow() { return $("syncWithSite").checked ? siteColors : THEMES[botTheme]; }
   function apply() {
     const c = colorsNow(), phone = $("phone");
     $("pname").textContent = $("name").value || "Assistente";
-    $("avatar").textContent = ($("name").value || "A").charAt(0).toUpperCase();
+    renderAvatar($("avatar"), photo, $("name").value || "Assistente");
+    renderAvatar($("photoPreview"), photo, $("name").value || "Assistente");
+    $("removePhoto").disabled = !photo;
     $("pgreeting").textContent = $("greeting").value || "Olá!";
     phone.style.setProperty("--p", c.primary); phone.style.setProperty("--bg", c.background); phone.style.setProperty("--card", c.card);
     phone.style.setProperty("--text", isLightColor(c.background) ? "#111827" : "#fff");
@@ -42,14 +51,34 @@ async function main({ supabase, shop }) {
   document.querySelectorAll(".theme-option").forEach(btn => btn.onclick = () => { if (!$("syncWithSite").checked) { botTheme = btn.dataset.theme; apply(); } });
   ["name", "greeting"].forEach(id => $(id).addEventListener("input", apply));
   $("syncWithSite").onchange = apply;
+  $("photoInput").onchange = async e => {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    $("photoPreview").classList.add("loading");
+    try {
+      const url = await uploadShopImage(shop.id, file, "chatbot");
+      if (photo && photo !== savedPhoto) deleteShopImage(shop.id, photo); // envio anterior ainda não salvo
+      photo = url; apply();
+      toast("Foto enviada. Clique em Salvar alterações para publicar.", "success");
+    } catch (err) { toast(/^(Formato inválido|Imagem muito grande|Nenhum arquivo)/.test(err?.message || "") ? err.message : errorMessage(err, "Não foi possível enviar a foto."), "error", 5000); }
+    finally { $("photoPreview").classList.remove("loading"); }
+  };
+  $("removePhoto").onclick = () => {
+    if (photo && photo !== savedPhoto) deleteShopImage(shop.id, photo);
+    photo = null; apply();
+    toast("Foto removida. Clique em Salvar alterações para publicar.", "info");
+  };
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(url); $("copy").textContent = "Copiado ✓"; setTimeout(() => ($("copy").textContent = "Copiar link"), 1600); } catch { toast(url, "info", 8000); } };
   $("save").onclick = e => withBusy(e.target, async () => {
     const { error } = await supabase.from("barbershop_settings").update({
       chatbot_enabled: $("enabled").checked, chatbot_name: $("name").value.trim() || "Assistente Barber",
       chatbot_greeting: $("greeting").value.trim() || "Olá! Vou te ajudar a agendar seu horário.",
       chatbot_sync_with_site: $("syncWithSite").checked, chatbot_theme: $("syncWithSite").checked ? siteTheme : botTheme,
+      ...(photoEnabled ? { chatbot_avatar_url: photo } : {}),
     }).eq("barbershop_id", shop.id);
     if (error) return notifyError(error);
+    if (photoEnabled && savedPhoto && savedPhoto !== photo) deleteShopImage(shop.id, savedPhoto); // foto substituída/removida
+    savedPhoto = photo;
     $("state").textContent = "Alterações salvas ✓";
     toast("Chatbot atualizado.", "success");
     setTimeout(() => ($("state").textContent = ""), 2500);

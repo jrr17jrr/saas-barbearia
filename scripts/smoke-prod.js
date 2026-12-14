@@ -95,6 +95,11 @@ await check('Supabase: migration 11 aplicada (central de notificações: shop_no
   if (j.code === 'PGRST202') return 'migration 20261213000200_notification_center.sql pendente no Supabase';
   return r.ok ? 'shop_notifications_list executável por anon (grants errados)' : true;
 });
+await check('Supabase: migration 13 aplicada (foto do assistente: get_public_shop devolve chatbot.avatar_url)', async () => {
+  const j = await body(await rest('rpc/get_public_shop', { method: 'POST', body: JSON.stringify({ p_slug: 'barbearia-vision', p_channel: 'chatbot' }) }));
+  if (j?.available !== true) return `chatbot público indisponível (${j?.reason || 'sem resposta'})`;
+  return 'avatar_url' in (j.chatbot || {}) ? true : 'migration 20261214000100_chatbot_avatar.sql pendente no Supabase';
+});
 let pushHealth = null;
 const health = async () => (pushHealth ??= await (await fetch(`${APP}/api/push/health/`, { redirect: 'manual' })).json().catch(() => ({})));
 await check('Vercel: SUPABASE_SERVICE_ROLE_KEY configurada (dispatcher lê fila e inscrições)', async () => {

@@ -34,6 +34,8 @@ const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'do
 const session = { access_token: fakeJwt, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user };
 
 let server, browser;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const PUB = `${SUPA}/storage/v1/object/public/shop-assets`;
 const notifData = () => ({ unread: 2, items: [
   { id: 11, kind: 'new_booking', title: 'Novo agendamento!', body: 'Junior agendou Corte para amanhã às 09:15.', url: `/agendamentos/?appointment=a1&date=${tomorrow}`, appointment_id: 'a1', created_at: new Date(Date.now() - 5 * 60000).toISOString(), read: false },
   { id: 10, kind: 'cancellation', title: 'Agendamento cancelado', body: 'Maria cancelou Barba de hoje às 18:00.', url: `/agendamentos/?appointment=a2&date=${tomorrow}`, appointment_id: 'a2', created_at: new Date(Date.now() - 3 * 3600000).toISOString(), read: false },
@@ -47,11 +49,12 @@ function mockFor(page, { admin = false, publicData = publicShop(), override = nu
     if (new URL(url).pathname.startsWith('/api/push/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"error":"vapid_not_configured"}' });
     if (!url.startsWith(SUPA)) return req.continue();
     const path = new URL(url).pathname;
-    const body = req.postData() ? JSON.parse(req.postData() || 'null') : null;
+    let body = null; try { body = req.postData() ? JSON.parse(req.postData()) : null; } catch { body = { raw: true }; } // upload de imagem é multipart
     calls.push({ path, method: req.method(), body, auth: req.headers()['authorization'] });
     const ok = data => req.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
     if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (override && await override({ req, path, body, ok })) return;
+    if (req.method() === 'GET' && path.startsWith('/storage/v1/object/public/')) return req.respond({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG });
     const rpc = path.replace('/rest/v1/rpc/', '');
     switch (rpc) {
       case 'get_public_shop': return ok(publicData);
@@ -713,6 +716,98 @@ test('agenda: resumo identifica o dia (hoje/amanhã/data) e "Voltar para hoje" s
   await page.$eval('#datePick', (e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }, after);
   await page.waitForFunction(t => document.getElementById('summaryTitle').textContent === `Resumo de ${t}`, {}, ddmm(after));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sem overflow horizontal no celular');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+// ---- Logo do estabelecimento e foto do assistente (chatbot) ----
+test('chatbot público: logo da empresa no topo e foto do assistente; sem imagens → logo padrão e inicial', async () => {
+  const logo = `${PUB}/${SHOP_ID}/logo-1.png`, avatar = `${PUB}/${SHOP_ID}/chatbot-1.png`;
+  const withImgs = publicShop(); withImgs.shop.logo_url = logo; withImgs.chatbot.avatar_url = avatar;
+  let page = await newPage({ mobile: true, publicData: withImgs });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  let st = await page.evaluate(() => ({ logo: shopLogo.src, pending: shopLogo.classList.contains('pending'), avatar: document.querySelector('.avatar img')?.src,
+    fit: getComputedStyle(document.querySelector('.avatar img')).objectFit, w: document.querySelector('.avatar img').getBoundingClientRect().width, h: document.querySelector('.avatar img').getBoundingClientRect().height }));
+  assert.equal(st.logo, logo); assert.equal(st.pending, false); assert.equal(st.avatar, avatar);
+  assert.equal(st.fit, 'cover'); assert.equal(Math.round(st.w), Math.round(st.h), 'avatar circular sem distorção');
+  await shot(page, 'mobile-chatbot-logo-e-foto');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  page = await newPage({ mobile: true }); // publicShop(): logo_url null, sem avatar_url (banco antes da migration)
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  st = await page.evaluate(() => ({ logo: new URL(shopLogo.src).pathname, pending: shopLogo.classList.contains('pending'), img: !!document.querySelector('.avatar img'), text: document.querySelector('.avatar').textContent }));
+  assert.deepEqual(st, { logo: '/img/logo.png', pending: false, img: false, text: 'V' });
+  await page.close();
+  // logo quebrada → volta para a logo padrão
+  const broken = publicShop(); broken.shop.logo_url = 'https://img.invalid/x.png';
+  page = await newPage({ mobile: true, publicData: broken });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => new URL(shopLogo.src).pathname === '/img/logo.png');
+  await page.close();
+});
+
+test('painel chatbot: enviar, trocar e remover a foto do assistente (prévia + gravação + limpeza do storage)', async () => {
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const file = join(mkdtempSync(join(tmpdir(), 'vsa-')), 'foto.png'); writeFileSync(file, PNG);
+  const saved = `${PUB}/${SHOP_ID}/chatbot-antiga.png`;
+  calls.length = 0;
+  const override = async ({ req, path, ok }) => {
+    if (path === '/rest/v1/barbershop_settings' && req.method() === 'GET')
+      return ok({ barbershop_id: SHOP_ID, chatbot_enabled: true, chatbot_name: 'Vision Bot', chatbot_greeting: 'Oi', chatbot_sync_with_site: true, chatbot_theme: 'cyan', chatbot_avatar_url: saved }), true;
+    if (path.startsWith('/storage/v1/object/shop-assets/') && req.method() === 'POST') return ok({ Key: path.split('/object/')[1] }), true;
+    if (path === '/storage/v1/object/shop-assets' && req.method() === 'DELETE') return ok([]), true;
+    return false;
+  };
+  const page = await newPage({ auth: true, mobile: true, override });
+  await page.goto(`${BASE}/chatbot-config/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#botPhoto:not([hidden]) #photoPreview img');
+  assert.equal(await page.$eval('#avatar img', e => e.src), saved, 'prévia usa a foto salva');
+  // trocar: upload na pasta da empresa, prévia atualiza na hora
+  await (await page.$('#photoInput')).uploadFile(file);
+  await page.waitForFunction(s => document.querySelector('#avatar img')?.src.includes('/chatbot-') && !document.querySelector('#avatar img').src.endsWith('antiga.png'), {}, saved);
+  const up = calls.find(c => c.method === 'POST' && c.path.startsWith('/storage/v1/object/shop-assets/'));
+  assert.match(up.path, new RegExp(`/shop-assets/${SHOP_ID}/chatbot-\\d+-[a-z0-9]+\\.png$`));
+  const newUrl = await page.$eval('#photoPreview img', e => e.src);
+  await shot(page, 'mobile-painel-chatbot-foto');
+  // nome do bot muda e a prévia acompanha sem perder a foto
+  await page.$eval('#name', e => { e.value = 'Zeca'; e.dispatchEvent(new Event('input')); });
+  assert.equal(await page.$eval('#pname', e => e.textContent), 'Zeca');
+  assert.equal(await page.$eval('#avatar img', e => e.src), newUrl);
+  await page.click('#save');
+  await page.waitForFunction(() => document.getElementById('state').textContent.includes('salvas'));
+  let patch = calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings').at(-1);
+  assert.equal(patch.body.chatbot_avatar_url, newUrl);
+  assert.equal('logo_url' in patch.body, false, 'foto do bot não mexe na logo');
+  const dels = () => calls.filter(c => c.method === 'DELETE' && c.path === '/storage/v1/object/shop-assets');
+  for (let i = 0; i < 100 && !dels().length; i++) await new Promise(r => setTimeout(r, 50));
+  const delOld = dels().at(-1);
+  assert.deepEqual(delOld.body.prefixes, [`${SHOP_ID}/chatbot-antiga.png`], 'foto substituída sai do storage');
+  // remover: volta para a inicial na prévia e grava null
+  await page.click('#removePhoto');
+  assert.equal(await page.$('#avatar img'), null);
+  assert.equal(await page.$eval('#avatar', e => e.textContent), 'Z');
+  const patches = () => calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings');
+  const before2 = patches().length;
+  await page.click('#save');
+  for (let i = 0; i < 100 && patches().length === before2; i++) await new Promise(r => setTimeout(r, 50));
+  patch = patches().at(-1);
+  assert.equal(patch.body.chatbot_avatar_url, null);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('painel chatbot: sem a coluna no banco (migration pendente) a seção de foto fica oculta e nada é gravado nela', async () => {
+  calls.length = 0;
+  const page = await newPage({ auth: true, mobile: true });
+  await page.goto(`${BASE}/chatbot-config/`, { waitUntil: 'networkidle0' });
+  assert.equal(await page.$eval('#botPhoto', e => e.hidden), true);
+  assert.equal(await page.$eval('#avatar', e => e.textContent), 'B');
+  await page.click('#save');
+  await page.waitForFunction(() => document.getElementById('state').textContent.includes('salvas'));
+  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings').at(-1);
+  assert.equal('chatbot_avatar_url' in patch.body, false);
   assert.deepEqual(page.errors, []);
   await page.close();
 });

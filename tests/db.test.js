@@ -761,3 +761,29 @@ test('push: migration 12 preenche subscriptions já existentes no banco real (se
   assert.deepEqual(r, [{ id: ids[0], auth: 'AK-LEGADO', auth_key: 'AK-LEGADO' }]);
   await db3.close();
 });
+
+// ------------------------------------------------------------------ Foto do assistente (chatbot)
+test('foto do chatbot: só arquivo da própria pasta em shop-assets, sai no get_public_shop e é isolada por empresa', async () => {
+  const base = 'https://idtvkslyyexwbqcgrozh.supabase.co/storage/v1/object/public/shop-assets';
+  const mine = `${base}/${shopA.id}/chatbot-1765700000000-ab12cd.webp`;
+  const setA = url => as(db, { role: 'authenticated', uid: ownerA }, tx =>
+    tx.query('update public.barbershop_settings set chatbot_avatar_url = $2 where barbershop_id = $1', [shopA.id, url]));
+  await setA(mine);
+  const pub = await as(db, { role: 'anon' }, tx => tx.query(`select public.get_public_shop($1, 'chatbot') j`, [shopA.slug]));
+  assert.equal(pub.rows[0].j.chatbot.avatar_url, mine);
+  assert.equal(pub.rows[0].j.shop.logo_url ?? null, null, 'foto do bot não vira logo do estabelecimento');
+  // apontar para a pasta de outra empresa, outro bucket ou URL arbitrária é recusado
+  for (const bad of [`${base}/${shopB.id}/chatbot-1.webp`, `https://evil.example/storage/v1/object/public/shop-assets/${shopA.id}/../x.png`,
+    'javascript:alert(1)', `http://idtvkslyyexwbqcgrozh.supabase.co/storage/v1/object/public/shop-assets/${shopA.id}/a.png`])
+    await expectError(setA(bad), /barbershop_settings_chatbot_avatar_check/);
+  // dono B não altera a configuração da empresa A (RLS: 0 linhas)
+  const r = await as(db, { role: 'authenticated', uid: ownerB }, tx =>
+    tx.query('update public.barbershop_settings set chatbot_avatar_url = null where barbershop_id = $1', [shopA.id]));
+  assert.equal(r.affectedRows ?? r.rowCount ?? 0, 0);
+  // empresa B segue sem foto; remover a da A volta ao padrão
+  const pubB = await as(db, { role: 'anon' }, tx => tx.query(`select public.get_public_shop($1) j`, [shopB.slug]));
+  assert.equal(pubB.rows[0].j.chatbot.avatar_url, null);
+  await setA(null);
+  const back = await as(db, { role: 'anon' }, tx => tx.query(`select public.get_public_shop($1, 'chatbot') j`, [shopA.slug]));
+  assert.equal(back.rows[0].j.chatbot.avatar_url, null);
+});
