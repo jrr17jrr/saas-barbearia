@@ -255,7 +255,11 @@ test('site público: tela final com resumo, WhatsApp opcional da empresa e sem d
   assert.equal(await page.$eval('.vs-confirm-wa', a => a.target), '_blank');
   const wa = waMessage(href);
   assert.equal(wa.phone, '5521999990000');
-  assert.equal(wa.text, `Olá! Acabei de realizar um agendamento pelo site.\n\nCliente: Ricardo Lima\nServiço: Corte\nProfissional: Ana\nData: ${BR_DATE(slotA)}\nHorário: 10:00\nValor: R$ 40,00\n\nAgendamento confirmado.`);
+  assert.equal(wa.text, `Olá! Acabei de realizar um agendamento.\n\n👤 Cliente: Ricardo Lima\n✂️ Serviço: Corte\n👨‍💼 Profissional: Ana\n📅 Data: ${BR_DATE(slotA)}\n🕐 Horário: 10:00\n💰 Valor: R$ 40,00\n\nAgendamento confirmado ✅`);
+  assert.equal(await page.$eval('.vs-confirm-wa', a => a.textContent.trim()), 'Enviar confirmação no WhatsApp');
+  // ordem: resumo → WhatsApp → Fazer outro agendamento → Fechar
+  assert.deepEqual(await page.$$eval('.vs-confirm-list, .vs-confirm-wa, .vs-confirm-again, .vs-confirm-close', els => els.map(e => e.className)),
+    ['vs-confirm-list', 'vs-confirm-wa', 'vs-confirm-again', 'vs-confirm-close']);
   await shot(page, 'mobile-site-confirmacao');
   await trapWaClicks(page);
   for (let i = 0; i < 3; i++) await page.click('.vs-confirm-wa');
@@ -326,8 +330,13 @@ test('chatbot: tela final com resumo e WhatsApp; recarregar não duplica; "Fazer
   assert.equal(rows.Cliente, 'Carlos Souza'); assert.equal(rows.Status, 'Confirmado'); assert.equal(rows.Valor, 'R$ 40,00');
   const wa = waMessage(await page.$eval('.vs-confirm-wa', a => a.href));
   assert.equal(wa.phone, '5521999990000');
-  assert.match(wa.text, /^Olá! Acabei de realizar um agendamento pelo site\.\n\nCliente: Carlos Souza\nServiço: Corte\n/);
-  assert.match(wa.text, /\nAgendamento confirmado\.$/);
+  assert.match(wa.text, /^Olá! Acabei de realizar um agendamento\.\n\n👤 Cliente: Carlos Souza\n✂️ Serviço: Corte\n👨‍💼 Profissional: Ana\n📅 Data: /);
+  assert.match(wa.text, /\n💰 Valor: R\$ 40,00\n\nAgendamento confirmado ✅$/);
+  assert.doesNotMatch(wa.text, /97777/, 'a mensagem vai PARA a empresa; não leva/usa o número do cliente como destino');
+  // ordem: cartão (na conversa) → botão verde largura total → Fazer outro agendamento
+  assert.deepEqual(await page.$$eval('#chatOptions > *', els => els.map(e => e.className || e.id)), ['vs-confirm-wa', 'chatAgain']);
+  const waBox = await page.$eval('#chatOptions .vs-confirm-wa', e => { const r = e.getBoundingClientRect(), o = e.parentElement.getBoundingClientRect(); return { w: r.width, ow: o.width, h: r.height }; });
+  assert.ok(waBox.h >= 44 && waBox.w >= waBox.ow - 40, `botão largura total ${JSON.stringify(waBox)}`);
   await shot(page, 'mobile-chatbot-confirmacao');
   await trapWaClicks(page);
   await page.click('.vs-confirm-wa'); await page.click('.vs-confirm-wa');
@@ -341,12 +350,138 @@ test('chatbot: tela final com resumo e WhatsApp; recarregar não duplica; "Fazer
   await clickText(page, '#chatOptions button', 'Fazer outro agendamento');
   await page.waitForSelector('#chatInputbar:not(.hidden)');
   assert.equal(await page.$('#chatMessages .vs-confirm'), null);
+  await page.type('#chatInput', 'Novo Nome');
+  assert.equal(await page.$eval('#chatInput', e => e.value), 'Novo Nome', 'campo do nome volta sem a máscara do telefone');
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForSelector('#chatInputbar:not(.hidden)');
   assert.equal(await page.$('#chatMessages .vs-confirm'), null, 'depois de recomeçar, reload abre o chat do zero');
   assert.equal(bookingPosts(), 1);
   assert.deepEqual(page.errors, []);
   await page.close();
+});
+
+// ---- Máscara e limite do WhatsApp do cliente (site + chatbot usam bindMobileMask) ----
+const pasteInto = (page, sel, text) => page.$eval(sel, (el, t) => { el.focus(); const dt = new DataTransfer(); dt.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+const val = (page, sel) => page.$eval(sel, e => e.value);
+async function checkMask(page, sel) {
+  const steps = [];
+  await page.focus(sel);
+  for (const k of '21999998888') { await page.keyboard.type(k); steps.push(await val(page, sel)); }
+  assert.deepEqual(steps, ['(2', '(21', '(21) 9', '(21) 99', '(21) 999', '(21) 9999', '(21) 99999', '(21) 99999-8', '(21) 99999-88', '(21) 99999-888', '(21) 99999-8888']);
+  await page.keyboard.type('7777abc+');
+  assert.equal(await val(page, sel), '(21) 99999-8888', 'não passa de 11 dígitos nem aceita letras');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
+  assert.equal(await val(page, sel), '(21) 9999', 'backspace atravessa o "-" e apaga dígitos');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');
+  assert.equal(await val(page, sel), '(21', 'backspace atravessa ") "');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Backspace');
+  assert.equal(await val(page, sel), '');
+  await pasteInto(page, sel, '+55 (21) 98888-7777');
+  assert.equal(await val(page, sel), '(21) 98888-7777', 'colar +55 mostra só o formato nacional');
+  await page.$eval(sel, e => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await pasteInto(page, sel, '21988887777123456');
+  assert.equal(await val(page, sel), '(21) 98888-7777', 'colar número maior não passa do limite');
+  await page.$eval(sel, e => { e.setSelectionRange(e.value.length, e.value.length); });
+  await pasteInto(page, sel, '99');
+  assert.equal(await val(page, sel), '(21) 98888-7777', 'colar com o campo cheio não acrescenta dígitos');
+  await page.$eval(sel, e => { e.value = '5521977776666'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.equal(await val(page, sel), '(21) 97777-6666', 'autopreenchimento com 55 vira formato nacional');
+  await page.$eval(sel, e => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+
+test('site público: WhatsApp do cliente com máscara (DD) 99999-9999, limite de 11 dígitos e validação', async () => {
+  calls.length = 0;
+  const page = await newPage({ mobile: true });
+  await page.goto(`${BASE}/link-agendamento/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await page.click('#mainBook');
+  await clickText(page, '.booking-service-option', 'Corte');
+  await clickText(page, '.booking-service-option', 'Ana');
+  await page.waitForSelector('.booking-day');
+  await page.evaluate(() => document.querySelectorAll('.booking-day')[1].click());
+  await page.waitForSelector('.booking-time');
+  await page.evaluate(() => document.querySelector('.booking-time').click());
+  await page.click('.booking-next');
+  await page.type('#bName', 'Ricardo Lima');
+  await checkMask(page, '#bPhone');
+  // incompleto
+  await page.type('#bPhone', '2199999');
+  await page.click('.booking-next');
+  assert.match(await page.$eval('#bErr', e => e.textContent), /incompleto/);
+  assert.equal(await page.$('.booking-summary'), null, 'não avança com número incompleto');
+  // inválido (não é celular)
+  await page.$eval('#bPhone', e => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.type('#bPhone', '21388887777');
+  await page.click('.booking-next');
+  assert.match(await page.$eval('#bErr', e => e.textContent), /não parece um celular/);
+  // válido → revisão → agendamento com o número que o banco já espera
+  await page.$eval('#bPhone', e => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await pasteInto(page, '#bPhone', '+55 21 98888-7777');
+  await page.click('.booking-next');
+  await page.waitForSelector('.booking-summary');
+  assert.match(await page.$eval('.booking-summary', e => e.textContent), /\(21\) 98888-7777/);
+  await page.click('.booking-next');
+  await page.waitForSelector('.vs-confirm');
+  const bk = calls.filter(c => c.method === 'POST' && c.path.endsWith('create_public_booking'));
+  assert.equal(bk.length, 1);
+  assert.equal(bk[0].body.p_whatsapp.replace(/\D/g, ''), '21988887777');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('chatbot: WhatsApp do cliente com a mesma máscara/limite; incompleto e inválido pedem de novo', async () => {
+  calls.length = 0;
+  const page = await newPage({ mobile: true });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#chatInputbar:not(.hidden)');
+  await page.type('#chatInput', 'Carlos Souza'); await page.click('#chatSend');
+  await page.waitForFunction(() => document.querySelector('#chatInput').placeholder.includes('99999'));
+  await page.waitForSelector('#chatInputbar:not(.hidden)');
+  await checkMask(page, '#chatInput');
+  const send = async v => { await page.waitForSelector('#chatInputbar:not(.hidden)'); await page.type('#chatInput', v); await page.click('#chatSend'); };
+  const botCount = () => page.$$eval('#chatMessages .msg:not(.user)', e => e.length);
+  let n = await botCount();
+  await send('2199999');
+  await page.waitForFunction(k => document.querySelectorAll('#chatMessages .msg:not(.user):not(.typing)').length > k, {}, n);
+  assert.match(await page.$eval('#chatMessages', e => e.textContent), /incompleto/);
+  n = await botCount();
+  await send('21388887777');
+  await page.waitForFunction(k => document.querySelectorAll('#chatMessages .msg:not(.user):not(.typing)').length > k, {}, n);
+  assert.match(await page.$eval('#chatMessages', e => e.textContent), /não parece um celular/);
+  await send('21977776666123');
+  assert.equal(await page.$$eval('#chatMessages .msg.user', e => e.at(-1).textContent), '(21) 97777-6666', 'mensagem do cliente já sai formatada e no limite');
+  await page.waitForFunction(() => [...document.querySelectorAll('#chatOptions button')].some(b => b.textContent.includes('Corte')));
+  assert.equal(calls.filter(c => c.method === 'POST' && c.path.endsWith('create_public_booking')).length, 0);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('chatbot: empresa sem WhatsApp não mostra o botão; outra empresa abre o próprio número', async () => {
+  const run = async (shopData, slug, name) => {
+    const page = await newPage({ mobile: true, publicData: shopData });
+    await page.goto(`${BASE}/chatbot/?barbearia=${slug}`, { waitUntil: 'networkidle0' });
+    const type = async v => { await page.waitForSelector('#chatInputbar:not(.hidden)'); await page.type('#chatInput', v); await page.click('#chatSend'); };
+    await type(name);
+    await type('21977776666');
+    await clickText(page, '#chatOptions button', 'Corte');
+    await clickText(page, '#chatOptions button', 'Ana');
+    await page.waitForFunction(() => document.querySelectorAll('#chatOptions button').length > 1);
+    await page.evaluate(() => document.querySelectorAll('#chatOptions button')[1].click());
+    await page.waitForFunction(() => [...document.querySelectorAll('#chatOptions button')].some(b => /\d\d:\d\d/.test(b.textContent)));
+    await page.evaluate(() => [...document.querySelectorAll('#chatOptions button')].find(b => /\d\d:\d\d/.test(b.textContent)).click());
+    await clickText(page, '#chatOptions button', 'Confirmar agendamento');
+    await page.waitForSelector('#chatMessages .vs-confirm', { timeout: 10000 });
+    await page.waitForSelector('#chatAgain');
+    const href = await page.$eval('#chatOptions', e => e.querySelector('.vs-confirm-wa')?.href || null);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+    return href;
+  };
+  const noWa = publicShop(); noWa.shop.whatsapp = null;
+  assert.equal(await run(noWa, 'barbearia-teste', 'Ana Lima'), null, 'sem WhatsApp → sem botão');
+  const a = publicShop(); a.shop.whatsapp = '5521911112222';
+  const b = publicShop(); b.shop.slug = 'studio-b'; b.shop.name = 'Studio B'; b.shop.whatsapp = '(11) 93333-4444';
+  assert.equal(waMessage(await run(a, 'barbearia-teste', 'Ana Lima')).phone, '5521911112222');
+  assert.equal(waMessage(await run(b, 'studio-b', 'Bia Costa')).phone, '5511933334444', 'cada empresa abre o próprio WhatsApp');
 });
 
 test('site público: barbearia indisponível/plano sem site mostra mensagem', async () => {

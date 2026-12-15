@@ -1,13 +1,13 @@
 // Motor do chatbot de agendamento. Usa a MESMA disponibilidade/reserva do site (RPCs do banco).
-import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, isValidPhone, normalizePhone, fmtPhone, errorMessage } from "/js/ui.js";
+import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, normalizePhone, fmtPhone, mobileDigits, mobileError, bindMobileMask, errorMessage } from "/js/ui.js";
 import { getSlots, book, prosForService, upcomingDays } from "/js/public-api.js";
-import { confirmationInfo, confirmationHtml, confirmationWaLink, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
+import { confirmationInfo, confirmationHtml, confirmationWaLink, confirmationWaButton, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
 
 // persist: guarda a última confirmação na aba para recarregar sem perder o resumo (página pública do chat).
 export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing = true, persist = false }) {
   const tz = data.shop.timezone || "America/Sao_Paulo";
   const bot = data.chatbot || {};
-  let state = {}, busy = false;
+  let state = {}, busy = false, unmask = null;
   const wait = ms => new Promise(r => setTimeout(r, typing ? ms : 0));
   const scroll = () => { msgs.scrollTop = msgs.scrollHeight; };
 
@@ -25,9 +25,11 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
   }
   function ask(placeholder, type, cb) {
     opts.innerHTML = ""; bar.classList.remove("hidden");
-    input.placeholder = placeholder; input.value = ""; input.type = "text";
-    input.inputMode = type === "tel" ? "tel" : "text";
-    input.autocomplete = type === "tel" ? "tel" : "name";
+    unmask?.(); unmask = null;
+    input.placeholder = placeholder; input.value = ""; input.type = type === "tel" ? "tel" : "text";
+    input.inputMode = type === "tel" ? "numeric" : "text";
+    input.autocomplete = type === "tel" ? "tel-national" : "name";
+    if (type === "tel") unmask = bindMobileMask(input); // mesma máscara/limite do site
     setTimeout(() => input.focus(), 50);
     const go = () => { const v = input.value.trim(); if (!v) return; say(esc(v), true); bar.classList.add("hidden"); cb(v); };
     send.onclick = go;
@@ -49,11 +51,13 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
   function showConfirmation(info) {
     const d = document.createElement("div");
     d.className = "msg msg-card";
-    d.innerHTML = confirmationHtml(info, confirmationWaLink(data.shop.whatsapp, info));
+    const wa = confirmationWaLink(data.shop.whatsapp, info);
+    d.innerHTML = confirmationHtml(info, { hasWhatsapp: !!wa });
     wireConfirmation(d);
     msgs.appendChild(d);
+    // ordem: cartão → WhatsApp (opcional, largura total) → Fazer outro agendamento
     bar.classList.add("hidden"); opts.style.gridTemplateColumns = "1fr";
-    opts.innerHTML = '<button type="button" id="chatAgain">Fazer outro agendamento</button>';
+    opts.innerHTML = confirmationWaButton(wa) + '<button type="button" id="chatAgain">Fazer outro agendamento</button>';
     opts.querySelector("#chatAgain").onclick = () => { if (persist) clearConfirmation(slug, "chatbot"); start(); };
     d.scrollIntoView?.({ block: "start" });
   }
@@ -78,8 +82,9 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
   }
   function askPhone() {
     ask("(21) 99999-9999", "tel", async v => {
-      if (!isValidPhone(v)) { await botSay("Esse número parece incompleto. Envie o WhatsApp com DDD, por exemplo (21) 99999-9999."); return askPhone(); }
-      state.phone = normalizePhone(v);
+      const err = mobileError(v);
+      if (err) { await botSay(esc(err)); return askPhone(); }
+      state.phone = normalizePhone(mobileDigits(v));
       serviceStep();
     });
   }

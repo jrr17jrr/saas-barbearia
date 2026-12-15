@@ -1,6 +1,6 @@
-import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, isValidPhone, normalizePhone, fmtPhone, maskPhoneInput, errorMessage, safeUrl, socialUrl, waLink } from "/js/ui.js";
+import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, normalizePhone, fmtPhone, formatMobile, bindMobileMask, mobileError, errorMessage, safeUrl, socialUrl, waLink } from "/js/ui.js";
 import { slugFromUrl, loadPublicShop, getSlots, book, prosForService, upcomingDays, themeColors, applySiteTheme, unavailableText } from "/js/public-api.js";
-import { confirmationInfo, confirmationHtml, confirmationWaLink, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
+import { confirmationInfo, confirmationHtml, confirmationWaLink, confirmationWaButton, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
 
 const app = document.getElementById("app");
 const slug = slugFromUrl();
@@ -156,16 +156,17 @@ function setupBooking(tz) {
     progress(5);
     content.innerHTML = summary() + `<p class="booking-step-title">Seus dados</p>
       <label class="booking-label">Nome<input id="bName" autocomplete="name" maxlength="80" placeholder="Ex.: João Silva" value="${esc(st.name)}"></label>
-      <label class="booking-label">WhatsApp<input id="bPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" value="${esc(st.phone)}"></label>
+      <label class="booking-label">WhatsApp<input id="bPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(21) 99999-9999" value="${esc(formatMobile(st.phone))}"></label>
       <p class="booking-error" id="bErr" role="alert"></p>${actions("Revisar agendamento", false)}`;
-    maskPhoneInput(document.getElementById("bPhone"));
+    bindMobileMask(document.getElementById("bPhone"));
     content.querySelector(".booking-back").onclick = timeStep;
     content.querySelector(".booking-next").onclick = () => {
       st.name = document.getElementById("bName").value.trim().replace(/\s+/g, " ");
       st.phone = document.getElementById("bPhone").value.trim();
       const err = document.getElementById("bErr");
       if (st.name.length < 2 || /[<>{}]/.test(st.name)) return (err.textContent = "Informe seu nome.");
-      if (!isValidPhone(st.phone)) return (err.textContent = "Informe um WhatsApp válido com DDD.");
+      const phoneErr = mobileError(st.phone);
+      if (phoneErr) { document.getElementById("bPhone").focus(); return (err.textContent = phoneErr); }
       reviewStep();
     };
   }
@@ -198,10 +199,14 @@ function setupBooking(tz) {
   function success(info) {
     progress(6);
     overlay.classList.add("done"); document.getElementById("bookingTitle").textContent = "Confirmação";
-    content.innerHTML = confirmationHtml(info, confirmationWaLink(data.shop.whatsapp, info),
-      '<div class="vs-confirm-actions"><button type="button" class="vs-confirm-close">Fechar</button></div>');
+    const wa = confirmationWaLink(data.shop.whatsapp, info);
+    // ordem: resumo → WhatsApp (opcional) → Fazer outro agendamento → Fechar
+    content.innerHTML = confirmationHtml(info, { hasWhatsapp: !!wa, after: `<div class="vs-confirm-actions">${confirmationWaButton(wa)}
+      <button type="button" class="vs-confirm-again">Fazer outro agendamento</button>
+      <button type="button" class="vs-confirm-close">Fechar</button></div>` });
     wireConfirmation(content);
     content.querySelector(".vs-confirm-close").onclick = close;
+    content.querySelector(".vs-confirm-again").onclick = () => open();
   }
 
   document.getElementById("mainBook").addEventListener("click", e => { e.preventDefault(); if (data.services.length) open(); });

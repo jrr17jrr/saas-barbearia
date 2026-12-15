@@ -1,7 +1,7 @@
 // Testes unitários dos utilitários usados em todo o front (fuso horário, telefone, URLs, erros).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zonedToISO, dateKey, addDays, weekday, normalizePhone, isValidPhone, fmtPhone, safeUrl, socialUrl, errorMessage, esc } from '../js/ui.js';
+import { zonedToISO, dateKey, addDays, weekday, normalizePhone, isValidPhone, fmtPhone, safeUrl, socialUrl, errorMessage, esc, mobileDigits, formatMobile, mobileError } from '../js/ui.js';
 
 test('zonedToISO converte horário local de São Paulo para UTC', () => {
   assert.equal(zonedToISO('2026-11-03', '10:00', 'America/Sao_Paulo'), '2026-11-03T13:00:00.000Z');
@@ -122,4 +122,32 @@ test('parseMoney aceita formatos brasileiros e recusa vazio', async () => {
   assert.ok(Number.isNaN(parseMoney('')));
   assert.ok(Number.isNaN(parseMoney('abc')));
   assert.equal(moneyInput(40), '40,00');
+});
+
+test('celular do cliente: só dígitos, +55 removido, no máximo 11', () => {
+  assert.equal(mobileDigits('(21) 99999-8888'), '21999998888');
+  assert.equal(mobileDigits('+55 (21) 99999-8888'), '21999998888');
+  assert.equal(mobileDigits('5521999998888'), '21999998888');
+  assert.equal(mobileDigits('+55 21 9999'), '219999', '+55 com número parcial');
+  assert.equal(mobileDigits('21999998888777'), '21999998888', 'corta no limite');
+  assert.equal(mobileDigits('55999998888'), '55999998888', 'DDD 55 com 11 dígitos é mantido');
+  assert.equal(mobileDigits('abc'), '');
+});
+
+test('celular do cliente: máscara progressiva (DD) 99999-9999', () => {
+  assert.deepEqual(['2', '21', '219', '21999', '2199999', '21999998', '21999998888', '219999988889'].map(formatMobile),
+    ['(2', '(21', '(21) 9', '(21) 999', '(21) 99999', '(21) 99999-8', '(21) 99999-8888', '(21) 99999-8888']);
+  assert.equal(formatMobile(''), '');
+  assert.equal(formatMobile('+55 21 99999-8888'), '(21) 99999-8888');
+});
+
+test('celular do cliente: validação com mensagens amigáveis', () => {
+  assert.equal(mobileError('(21) 99999-8888'), '');
+  assert.equal(mobileError('+55 21 99999-8888'), '');
+  assert.match(mobileError(''), /Informe seu WhatsApp/);
+  assert.match(mobileError('(21) 9999-888'), /incompleto/);
+  assert.match(mobileError('(21) 3333-4444'), /incompleto/, 'fixo (10 dígitos) não é celular');
+  assert.match(mobileError('(21) 89999-8888'), /não parece um celular/, 'celular começa com 9');
+  assert.match(mobileError('(01) 99999-8888'), /não parece um celular/, 'DDD inválido');
+  assert.match(mobileError('(21) 99999-9999'), /não parece um celular/, 'todos iguais');
 });

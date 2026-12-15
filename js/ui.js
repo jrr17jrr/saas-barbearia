@@ -91,6 +91,87 @@ export function maskPhoneInput(input) {
       : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d;
   });
 }
+// ------------------------------------------------------------------ celular do cliente (agendamento público: site + chatbot)
+// Regra única: DDD (2) + celular (9) = 11 dígitos, exibido como (21) 99999-9999.
+// O banco continua recebendo o que já recebia (normalize_phone → 55 + 11 dígitos).
+export const MOBILE_DIGITS = 11;
+// Só os dígitos nacionais: remove o +55/55 de quem cola o número completo e corta no limite.
+export function mobileDigits(v) {
+  const raw = String(v ?? "");
+  let d = phoneDigits(raw);
+  if (d.startsWith("55") && (raw.trim().startsWith("+") || (d.length > MOBILE_DIGITS && d.length <= MOBILE_DIGITS + 2))) d = d.slice(2);
+  return d.slice(0, MOBILE_DIGITS);
+}
+// Máscara progressiva: 2 → (2, 21 → (21, 219 → (21) 9 … → (21) 99999-9999
+export function formatMobile(v) {
+  const d = mobileDigits(v);
+  if (!d) return "";
+  if (d.length <= 2) return `(${d}`;
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+// Mensagem amigável quando o celular não serve; "" quando está ok.
+export function mobileError(v) {
+  const d = mobileDigits(v);
+  if (!d) return "Informe seu WhatsApp com DDD, por exemplo (21) 99999-9999.";
+  if (d.length < MOBILE_DIGITS) return "Número incompleto. Digite o DDD e os 9 dígitos do celular: (21) 99999-9999.";
+  if (!/^[1-9][1-9]9\d{8}$/.test(d) || /^(\d)\1+$/.test(d.slice(2))) return "Esse número não parece um celular válido. Confira o DDD e o número.";
+  return "";
+}
+// Liga a máscara num <input>: só aceita dígitos, formata enquanto digita, não passa de 11 dígitos,
+// trata colar (inclusive +55) e o backspace sobre "(", ")", " " e "-". Devolve a função que desliga.
+export function bindMobileMask(input) {
+  const digitsBefore = (s, i) => phoneDigits(s.slice(0, i)).length;
+  const caretAfterDigits = (s, n) => { if (!n) return s.startsWith("(") ? 1 : 0; let c = 0; for (let i = 0; i < s.length; i++) if (/\d/.test(s[i]) && ++c === n) return i + 1; return s.length; };
+  let last = mobileDigits(input.value);
+  const apply = (digits, caretDigits) => {
+    last = digits;
+    input.value = formatMobile(digits);
+    const pos = caretAfterDigits(input.value, Math.min(caretDigits, digits.length));
+    if (document.activeElement === input) input.setSelectionRange(pos, pos);
+  };
+  const onBefore = e => {
+    if (!e.cancelable) return; // ex.: composição do teclado Android → tratado no "input"
+    const { value } = input, s = input.selectionStart ?? value.length, en = input.selectionEnd ?? value.length;
+    if (e.inputType === "insertText") {
+      e.preventDefault();
+      const add = phoneDigits(e.data); if (!add) return;
+      const head = phoneDigits(value.slice(0, s)), tail = phoneDigits(value.slice(en));
+      const room = MOBILE_DIGITS - head.length - tail.length; if (room <= 0) return;
+      apply(head + add.slice(0, room) + tail, head.length + Math.min(add.length, room));
+    } else if (e.inputType === "deleteContentBackward" && s === en && s > 0) {
+      e.preventDefault(); // apaga o dígito anterior, mesmo que o cursor esteja logo depois de ")" ou "-"
+      const head = phoneDigits(value.slice(0, s)), tail = phoneDigits(value.slice(en));
+      if (head.length) apply(head.slice(0, -1) + tail, head.length - 1);
+    } else if (e.inputType === "deleteContentForward" && s === en) {
+      e.preventDefault();
+      const head = phoneDigits(value.slice(0, s)), tail = phoneDigits(value.slice(en));
+      apply(head + tail.slice(1), head.length);
+    }
+  };
+  const onPaste = e => {
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text") || "";
+    const { value } = input, s = input.selectionStart ?? value.length, en = input.selectionEnd ?? value.length;
+    const head = phoneDigits(value.slice(0, s)), tail = phoneDigits(value.slice(en));
+    const add = mobileDigits(text).slice(0, Math.max(0, MOBILE_DIGITS - head.length - tail.length));
+    apply(head + add + tail, head.length + add.length);
+  };
+  // rede de segurança (autopreenchimento, teclados sem beforeinput): reformata pelo que ficou no campo
+  const onInput = () => {
+    const raw = phoneDigits(input.value);
+    // passou do limite digitando → mantém o número anterior; número inteiro colado/preenchido (+55) → normaliza
+    const over = raw.length > MOBILE_DIGITS && raw.length <= last.length + 1 && !input.value.includes("+");
+    const d = over ? last : mobileDigits(input.value);
+    const before = over ? last.length : Math.min(digitsBefore(input.value, input.selectionStart ?? input.value.length), d.length);
+    if (formatMobile(d) !== input.value || d !== last) apply(d, before);
+  };
+  input.addEventListener("beforeinput", onBefore);
+  input.addEventListener("paste", onPaste);
+  input.addEventListener("input", onInput);
+  if (input.value) input.value = formatMobile(input.value);
+  return () => { input.removeEventListener("beforeinput", onBefore); input.removeEventListener("paste", onPaste); input.removeEventListener("input", onInput); };
+}
 export const waLink = (phone, text = "") => `https://wa.me/${normalizePhone(phone)}${text ? "?text=" + encodeURIComponent(text) : ""}`;
 
 // ------------------------------------------------------------------ mensagens de erro (sem detalhes sensíveis)
