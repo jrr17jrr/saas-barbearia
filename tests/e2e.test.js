@@ -34,12 +34,22 @@ const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'do
 const session = { access_token: fakeJwt, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user };
 
 let server, browser;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const PUB = `${SUPA}/storage/v1/object/public/shop-assets`;
 const notifData = () => ({ unread: 2, items: [
   { id: 11, kind: 'new_booking', title: 'Novo agendamento!', body: 'Junior agendou Corte para amanhã às 09:15.', url: `/agendamentos/?appointment=a1&date=${tomorrow}`, appointment_id: 'a1', created_at: new Date(Date.now() - 5 * 60000).toISOString(), read: false },
   { id: 10, kind: 'cancellation', title: 'Agendamento cancelado', body: 'Maria cancelou Barba de hoje às 18:00.', url: `/agendamentos/?appointment=a2&date=${tomorrow}`, appointment_id: 'a2', created_at: new Date(Date.now() - 3 * 3600000).toISOString(), read: false },
   { id: 9, kind: 'reschedule', title: 'Agendamento remarcado', body: 'Pedro <img src=x onerror=alert(1)> · Corte agora amanhã às 10:00.', url: 'https://evil.example/x', appointment_id: 'a3', created_at: '2026-12-01T12:00:00Z', read: true },
 ] });
 const calls = [];
+const spToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const periodData = (body, extra = {}) => {
+  const t = spToday();
+  const ranges = { today: [t, t], yesterday: ['2026-12-14', '2026-12-14'], week: ['2026-12-14', '2026-12-20'], month: ['2026-12-01', '2026-12-31'], custom: [body.p_from, body.p_to] };
+  const [from, to] = ranges[body.p_period] || ranges.today;
+  const n = { today: 7, yesterday: 4, week: 30, month: 120, custom: 9 }[body.p_period] ?? 7;
+  return { period: body.p_period, from, to, finance_visible: true, appointments: n, appointments_prev: 4, confirmed: 5, completed: 2, cancelled: 3, no_show: 1, revenue: n * 10 + 80, revenue_count: 2, clients_served: 6, clients_total: 42, top_service: { name: 'Corte', count: 50 }, top_professional: { name: 'Ana', count: 44 }, ...extra };
+};
 
 function mockFor(page, { admin = false, publicData = publicShop(), override = null } = {}) {
   return async req => {
@@ -47,11 +57,12 @@ function mockFor(page, { admin = false, publicData = publicShop(), override = nu
     if (new URL(url).pathname.startsWith('/api/push/')) return req.respond({ status: 503, contentType: 'application/json', body: '{"error":"vapid_not_configured"}' });
     if (!url.startsWith(SUPA)) return req.continue();
     const path = new URL(url).pathname;
-    const body = req.postData() ? JSON.parse(req.postData() || 'null') : null;
+    let body = null; try { body = req.postData() ? JSON.parse(req.postData()) : null; } catch { body = { raw: true }; } // upload de imagem é multipart
     calls.push({ path, method: req.method(), body, auth: req.headers()['authorization'] });
     const ok = data => req.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
     if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (override && await override({ req, path, body, ok })) return;
+    if (req.method() === 'GET' && path.startsWith('/storage/v1/object/public/')) return req.respond({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG });
     const rpc = path.replace('/rest/v1/rpc/', '');
     switch (rpc) {
       case 'get_public_shop': return ok(publicData);
@@ -60,7 +71,9 @@ function mockFor(page, { admin = false, publicData = publicShop(), override = nu
       case 'my_context': return ok({ user_id: 'u1', is_platform_admin: admin, profile: {}, shops: [{ id: SHOP_ID, name: 'Barbearia Teste', slug: 'barbearia-teste', status: 'active', plan: 'complete', role: 'owner', features: { site: true, chatbot: true } }] });
       case 'shop_context': return ok({ id: SHOP_ID, name: 'Barbearia Teste', slug: 'barbearia-teste', status: 'active', plan: 'complete', timezone: 'America/Sao_Paulo', role: 'owner', support_mode: false, features: { site: true, chatbot: true } });
       case 'shop_dashboard': return ok({ today: tomorrow, today_total: 7, today_confirmed: 5, today_completed: 2, yesterday_total: 4, upcoming_count: 9, clients_total: 42, clients_month: 20, revenue_today: 150, revenue_week: 900, revenue_month: 3200, expected_today: 200, month_completed: 80, month_cancelled: 3, month_no_show: 1, top_service: { name: 'Corte', count: 50 }, top_professional: { name: 'Ana', count: 44 }, today_list: [{ id: 'a1', starts_at: slotA, ends_at: slotB, client_name: 'João <img>', service_name: 'Corte', status: 'confirmed', price: 40, professional_name: 'Ana' }], next_list: [] });
-      case 'shop_finance': return ok({ from: tomorrow, to: tomorrow, revenue_today: 150, revenue_week: 900, revenue_month: 3200, revenue_prev_month: 2800, period: { revenue: 3200, completed: 80, cancelled: 3, no_show: 1, confirmed: 10, expected: 400, avg_ticket: 40 }, by_day: [], by_service: [{ name: 'Corte', revenue: 2000, count: 50 }], by_professional: [{ name: 'Ana', revenue: 1800, count: 44 }], history: [], monthly: [{ month: '2026-10', revenue: 2800, count: 70 }, { month: '2026-11', revenue: 3200, count: 80 }] });
+      case 'shop_dashboard_period': return ok(periodData(body));
+      case 'complete_appointment': return ok({ id: body.p_appointment_id, status: 'completed', payment_method: body.p_payment_method, paid_amount: body.p_amount, price: 40, already_completed: false });
+      case 'shop_finance': return ok({ from: body.p_from, to: body.p_to, method: body.p_method ?? null, total_all_methods: 3200, by_method: { pix: { revenue: 1800, count: 45 }, cash: { revenue: 600, count: 15 }, debit: { revenue: 400, count: 10 }, credit: { revenue: 300, count: 7 }, other: { revenue: 0, count: 0 }, none: { revenue: 100, count: 3 } }, revenue_today: 150, revenue_week: 900, revenue_month: 3200, revenue_prev_month: 2800, period: { revenue: 3200, completed: 80, cancelled: 3, no_show: 1, confirmed: 10, expected: 400, avg_ticket: 40 }, by_day: [], by_service: [{ name: 'Corte', revenue: 2000, count: 50 }], by_professional: [{ name: 'Ana', revenue: 1800, count: 44 }], history: [], monthly: [{ month: '2026-10', revenue: 2800, count: 70 }, { month: '2026-11', revenue: 3200, count: 80 }] });
       case 'shop_clients': return ok([{ id: 'c1', name: 'João', whatsapp: '5521988887777', phone: null, notes: null, created_at: '2026-01-01', visits_count: 3, total_spent: 120, first_visit_at: '2026-09-01T12:00:00Z', last_visit_at: '2026-10-20T12:00:00Z', next_appointment_at: null, no_show_count: 0, favorite_service: 'Corte' }]);
       case 'admin_list_barbershops': return ok([{ id: SHOP_ID, name: 'Barbearia Teste', slug: 'barbearia-teste', status: 'active', plan: 'complete', owner_name: 'Ricardo', owner_email: 'dono@example.com', owner_user_id: 'u1', whatsapp: '5521999990000', address: 'Rua A', created_at: '2026-10-01T10:00:00Z', last_access_at: null, clients_count: 42, appointments_count: 100, upcoming_count: 9, members_count: 1 }]);
       case 'is_platform_admin': return ok(admin);
@@ -489,8 +502,9 @@ test('painel DEV: barbearia sem conta aparece no filtro e Edge Function fora do 
   await page.close();
 });
 
-const barberCtx = async ({ path, ok }) => {
+const barberCtx = async ({ path, ok, body }) => {
   if (path.endsWith('/shop_context')) { ok({ id: SHOP_ID, name: 'Barbearia Teste', slug: 'barbearia-teste', status: 'active', plan: 'complete', timezone: 'America/Sao_Paulo', role: 'barber', support_mode: false, features: { site: true, chatbot: true } }); return true; }
+  if (path.endsWith('/shop_dashboard_period')) { ok(periodData(body, { appointments: 1, finance_visible: false, revenue: null, revenue_count: null })); return true; }
   if (path.endsWith('/shop_dashboard')) { ok({ today: tomorrow, finance_visible: false, today_total: 1, today_confirmed: 1, today_completed: 0, yesterday_total: 0, upcoming_count: 1, clients_total: 3, clients_month: 1, revenue_today: null, revenue_week: null, revenue_month: null, expected_today: null, month_completed: 0, month_cancelled: 0, month_no_show: 0, top_service: null, top_professional: null, today_list: [], next_list: [] }); return true; }
   return false;
 };
@@ -713,6 +727,244 @@ test('agenda: resumo identifica o dia (hoje/amanhã/data) e "Voltar para hoje" s
   await page.$eval('#datePick', (e, v) => { e.value = v; e.dispatchEvent(new Event('change')); }, after);
   await page.waitForFunction(t => document.getElementById('summaryTitle').textContent === `Resumo de ${t}`, {}, ddmm(after));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sem overflow horizontal no celular');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+// ---- Logo do estabelecimento e foto do assistente (chatbot) ----
+test('chatbot público: logo da empresa no topo e foto do assistente; sem imagens → logo padrão e inicial', async () => {
+  const logo = `${PUB}/${SHOP_ID}/logo-1.png`, avatar = `${PUB}/${SHOP_ID}/chatbot-1.png`;
+  const withImgs = publicShop(); withImgs.shop.logo_url = logo; withImgs.chatbot.avatar_url = avatar;
+  let page = await newPage({ mobile: true, publicData: withImgs });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  let st = await page.evaluate(() => ({ logo: shopLogo.src, pending: shopLogo.classList.contains('pending'), avatar: document.querySelector('.avatar img')?.src,
+    fit: getComputedStyle(document.querySelector('.avatar img')).objectFit, w: document.querySelector('.avatar img').getBoundingClientRect().width, h: document.querySelector('.avatar img').getBoundingClientRect().height }));
+  assert.equal(st.logo, logo); assert.equal(st.pending, false); assert.equal(st.avatar, avatar);
+  assert.equal(st.fit, 'cover'); assert.equal(Math.round(st.w), Math.round(st.h), 'avatar circular sem distorção');
+  await shot(page, 'mobile-chatbot-logo-e-foto');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  page = await newPage({ mobile: true }); // publicShop(): logo_url null, sem avatar_url (banco antes da migration)
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  st = await page.evaluate(() => ({ logo: new URL(shopLogo.src).pathname, pending: shopLogo.classList.contains('pending'), img: !!document.querySelector('.avatar img'), text: document.querySelector('.avatar').textContent }));
+  assert.deepEqual(st, { logo: '/img/logo.png', pending: false, img: false, text: 'V' });
+  await page.close();
+  // logo quebrada → volta para a logo padrão
+  const broken = publicShop(); broken.shop.logo_url = 'https://img.invalid/x.png';
+  page = await newPage({ mobile: true, publicData: broken });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => new URL(shopLogo.src).pathname === '/img/logo.png');
+  await page.close();
+});
+
+test('painel chatbot: enviar, trocar e remover a foto do assistente (prévia + gravação + limpeza do storage)', async () => {
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const file = join(mkdtempSync(join(tmpdir(), 'vsa-')), 'foto.png'); writeFileSync(file, PNG);
+  const saved = `${PUB}/${SHOP_ID}/chatbot-antiga.png`;
+  calls.length = 0;
+  const override = async ({ req, path, ok }) => {
+    if (path === '/rest/v1/barbershop_settings' && req.method() === 'GET')
+      return ok({ barbershop_id: SHOP_ID, chatbot_enabled: true, chatbot_name: 'Vision Bot', chatbot_greeting: 'Oi', chatbot_sync_with_site: true, chatbot_theme: 'cyan', chatbot_avatar_url: saved }), true;
+    if (path.startsWith('/storage/v1/object/shop-assets/') && req.method() === 'POST') return ok({ Key: path.split('/object/')[1] }), true;
+    if (path === '/storage/v1/object/shop-assets' && req.method() === 'DELETE') return ok([]), true;
+    return false;
+  };
+  const page = await newPage({ auth: true, mobile: true, override });
+  await page.goto(`${BASE}/chatbot-config/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#botPhoto:not([hidden]) #photoPreview img');
+  assert.equal(await page.$eval('#avatar img', e => e.src), saved, 'prévia usa a foto salva');
+  // trocar: upload na pasta da empresa, prévia atualiza na hora
+  await (await page.$('#photoInput')).uploadFile(file);
+  await page.waitForFunction(s => document.querySelector('#avatar img')?.src.includes('/chatbot-') && !document.querySelector('#avatar img').src.endsWith('antiga.png'), {}, saved);
+  const up = calls.find(c => c.method === 'POST' && c.path.startsWith('/storage/v1/object/shop-assets/'));
+  assert.match(up.path, new RegExp(`/shop-assets/${SHOP_ID}/chatbot-\\d+-[a-z0-9]+\\.png$`));
+  const newUrl = await page.$eval('#photoPreview img', e => e.src);
+  await shot(page, 'mobile-painel-chatbot-foto');
+  // nome do bot muda e a prévia acompanha sem perder a foto
+  await page.$eval('#name', e => { e.value = 'Zeca'; e.dispatchEvent(new Event('input')); });
+  assert.equal(await page.$eval('#pname', e => e.textContent), 'Zeca');
+  assert.equal(await page.$eval('#avatar img', e => e.src), newUrl);
+  await page.click('#save');
+  await page.waitForFunction(() => document.getElementById('state').textContent.includes('salvas'));
+  let patch = calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings').at(-1);
+  assert.equal(patch.body.chatbot_avatar_url, newUrl);
+  assert.equal('logo_url' in patch.body, false, 'foto do bot não mexe na logo');
+  const dels = () => calls.filter(c => c.method === 'DELETE' && c.path === '/storage/v1/object/shop-assets');
+  for (let i = 0; i < 100 && !dels().length; i++) await new Promise(r => setTimeout(r, 50));
+  const delOld = dels().at(-1);
+  assert.deepEqual(delOld.body.prefixes, [`${SHOP_ID}/chatbot-antiga.png`], 'foto substituída sai do storage');
+  // remover: volta para a inicial na prévia e grava null
+  await page.click('#removePhoto');
+  assert.equal(await page.$('#avatar img'), null);
+  assert.equal(await page.$eval('#avatar', e => e.textContent), 'Z');
+  const patches = () => calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings');
+  const before2 = patches().length;
+  await page.click('#save');
+  for (let i = 0; i < 100 && patches().length === before2; i++) await new Promise(r => setTimeout(r, 50));
+  patch = patches().at(-1);
+  assert.equal(patch.body.chatbot_avatar_url, null);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('painel chatbot: sem a coluna no banco (migration pendente) a seção de foto fica oculta e nada é gravado nela', async () => {
+  calls.length = 0;
+  const page = await newPage({ auth: true, mobile: true });
+  await page.goto(`${BASE}/chatbot-config/`, { waitUntil: 'networkidle0' });
+  assert.equal(await page.$eval('#botPhoto', e => e.hidden), true);
+  assert.equal(await page.$eval('#avatar', e => e.textContent), 'B');
+  await page.click('#save');
+  await page.waitForFunction(() => document.getElementById('state').textContent.includes('salvas'));
+  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/rest/v1/barbershop_settings').at(-1);
+  assert.equal('chatbot_avatar_url' in patch.body, false);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+// ---- Dashboard por período, conclusão com pagamento e Financeiro por forma ----
+test('dashboard: período Hoje/Ontem/Semana/Mês/Personalizado atualiza os cards e os cards levam às páginas certas', async () => {
+  const page = await newPage({ auth: true, mobile: true });
+  const periodCalls = () => calls.filter(c => c.path.endsWith('/shop_dashboard_period') && c.method === 'POST').map(c => c.body);
+  calls.length = 0;
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#kToday').textContent === '7');
+  const txt = id => page.$eval(id, e => e.textContent.trim());
+  const href = id => page.$eval(id, e => e.getAttribute('href'));
+  assert.equal(await page.$eval('#periodBar [data-p="today"]', e => e.getAttribute('aria-pressed')), 'true');
+  assert.equal(await txt('#lAppts'), 'Agendamentos Hoje');
+  assert.equal(await txt('#lRevenue'), 'Faturamento Hoje');
+  assert.equal(periodCalls()[0].p_period, 'today');
+  await shot(page, 'mobile-dashboard-hoje');
+  for (const [p, label, n] of [['yesterday', 'Agendamentos Ontem', '4'], ['week', 'Agendamentos na Semana', '30'], ['month', 'Agendamentos no Mês', '120']]) {
+    await page.click(`#periodBar [data-p="${p}"]`);
+    await page.waitForFunction((l, v) => document.querySelector('#lAppts').textContent === l && document.querySelector('#kToday').textContent === v, {}, label, n);
+    assert.equal(periodCalls().at(-1).p_period, p);
+    assert.match(page.url(), new RegExp(`periodo=${p}`));
+  }
+  assert.equal(await txt('#lServices'), 'Serviços no Mês');
+  assert.equal(await txt('#lTopService'), 'Serviço mais vendido (mês)');
+  assert.equal(await txt('#periodRange'), '01/12 a 31/12');
+  assert.equal(await txt('#kRevenue').then(v => v.replace(/\s/g, ' ')), 'R$ 1.280,00');
+  await shot(page, 'mobile-dashboard-mes');
+  // destinos dos cards (preservam o período quando faz sentido)
+  assert.equal(await href('#cardRevenue'), '/lucros/?periodo=month&de=2026-12-01&ate=2026-12-31');
+  assert.match(await href('#cardAppts'), /^\/agendamentos\/\?date=\d{4}-\d{2}-\d{2}$/);
+  assert.equal(await href('#cardClients'), '/clientes/');
+  assert.equal(await href('#cardServices'), '/servicos/');
+  assert.equal(await href('#cardTopService'), '/servicos/');
+  assert.equal(await href('#cardTopPro'), '/profissionais/');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sem overflow horizontal');
+  // personalizado
+  await page.click('#periodBar [data-p="custom"]');
+  assert.equal(await page.$eval('#periodCustom', e => e.hidden), false);
+  await page.$eval('#pFrom', e => { e.value = '2026-11-03'; });
+  await page.$eval('#pTo', e => { e.value = '2026-11-10'; });
+  await page.click('#periodCustom button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#lAppts').textContent === 'Agendamentos no Período');
+  assert.deepEqual((({ p_period, p_from, p_to }) => ({ p_period, p_from, p_to }))(periodCalls().at(-1)), { p_period: 'custom', p_from: '2026-11-03', p_to: '2026-11-10' });
+  assert.equal(await txt('#periodRange'), '03/11 a 10/11');
+  // semana abre a agenda em modo semana; o card inteiro é clicável (toque fora do texto)
+  await page.click('#periodBar [data-p="week"]');
+  await page.waitForFunction(() => document.querySelector('#kToday').textContent === '30');
+  assert.match(await href('#cardAppts'), /view=week/);
+  await page.click('#periodBar [data-p="month"]');
+  await page.waitForFunction(() => document.querySelector('#kToday').textContent === '120');
+  calls.length = 0;
+  const box = await page.$eval('#cardRevenue', e => { const r = e.getBoundingClientRect(); return { x: r.right - 12, y: r.top + 10 }; });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.mouse.click(box.x, box.y)]);
+  assert.equal(new URL(page.url()).pathname, '/lucros/');
+  await page.waitForFunction(() => document.querySelector('#pRevenue').textContent !== '—');
+  const f = calls.filter(c => c.path.endsWith('/shop_finance') && c.method === 'POST').at(-1).body;
+  assert.deepEqual([f.p_from, f.p_to], ['2026-12-01', '2026-12-31'], 'Financeiro abre no mesmo período do Dashboard');
+  assert.equal(await page.$eval('#preset', e => e.value), 'month');
+  if (process.env.E2E_SHOTS) {
+    await page.setViewport({ width: 1366, height: 900 });
+    await shot(page, 'desktop-financeiro');
+    await page.goto(`${BASE}/dashboard/?periodo=week`, { waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => document.querySelector('#kToday').textContent === '30');
+    await shot(page, 'desktop-dashboard-semana');
+  }
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('agenda: "Concluir atendimento" direto no card abre o modal com valor ajustável e forma de pagamento', async () => {
+  const now = new Date();
+  const appt = { id: 'a9', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + 1800000).toISOString(), status: 'confirmed', client_name: 'Carlos', client_phone: '5521977776666', service_name: 'Corte', price: 40, source: 'site', notes: null, professional_id: PRO1, service_id: SVC, client_id: 'c1', cancel_reason: null, payment_method: null, paid_amount: null };
+  const future = { ...appt, id: 'a10', client_name: 'Futuro', starts_at: `${tomorrow}T15:00:00.000Z`, ends_at: `${tomorrow}T15:30:00.000Z` };
+  const override = async ({ req, path, ok }) => {
+    if (path === '/rest/v1/appointments' && req.method() === 'GET') {
+      const id = new URL(req.url()).searchParams.get('id');
+      const rows = [appt, future].filter(r => !id || id === `eq.${r.id}`);
+      ok((req.headers()['accept'] || '').includes('vnd.pgrst.object') ? rows[0] : rows); return true;
+    }
+    return false;
+  };
+  const page = await newPage({ auth: true, mobile: true, override });
+  calls.length = 0;
+  await page.goto(`${BASE}/agendamentos/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#timeline [data-complete="a9"]');
+  assert.equal(await page.$('#timeline [data-complete="a10"]'), null, 'agendamento futuro conclui só pelo Gerenciar');
+  assert.ok(await page.$('#timeline [data-open="a9"]'), 'Gerenciar continua no card');
+  await shot(page, 'mobile-agenda-concluir');
+  await page.click('#timeline [data-complete="a9"]');
+  await page.waitForSelector('.ui-modal #cAmount');
+  const modal = await page.$eval('.ui-modal', e => e.textContent);
+  for (const t of ['Carlos', 'Corte', 'Ana', 'Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Outro']) assert.ok(modal.includes(t), `modal mostra ${t}`);
+  assert.equal(await page.$eval('#cAmount', e => e.value), '40,00');
+  assert.equal(await page.$eval('#cOk', e => e.disabled), true, 'exige forma de pagamento');
+  await page.click('[data-pay="pix"]');
+  await page.$eval('#cAmount', e => { e.value = '35,50'; e.dispatchEvent(new Event('input')); });
+  assert.equal(await page.$eval('#cOk', e => e.disabled), false);
+  await shot(page, 'mobile-modal-concluir');
+  const inView = await page.$eval('#cOk', e => { const r = e.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; });
+  assert.ok(inView, 'botão de confirmar visível no celular');
+  await page.click('#cOk');
+  await page.waitForFunction(() => document.querySelector('.ui-toasts')?.textContent.includes('Atendimento concluído'));
+  const c = calls.filter(x => x.path.endsWith('/complete_appointment') && x.method === 'POST');
+  assert.equal(c.length, 1);
+  assert.deepEqual(c[0].body, { p_appointment_id: 'a9', p_payment_method: 'pix', p_amount: 35.5 });
+  assert.ok(!calls.some(x => x.path.endsWith('/set_appointment_status')), 'conclusão passa pela RPC com pagamento');
+  // pelo "Gerenciar", "Concluir atendimento" abre o mesmo fluxo
+  await page.waitForNetworkIdle({ idleTime: 150 });
+  await page.waitForSelector('#timeline [data-open="a9"]');
+  await page.click('#timeline [data-open="a9"]');
+  await page.waitForSelector('.ui-modal [data-act="completed"]');
+  await page.click('.ui-modal [data-act="completed"]');
+  await page.waitForSelector('.ui-modal #cAmount');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('financeiro: divisão por forma de pagamento e filtro por forma', async () => {
+  const page = await newPage({ auth: true, mobile: true });
+  calls.length = 0;
+  await page.goto(`${BASE}/lucros/`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('#payGrid [data-m="pix"]');
+  const labels = await page.$$eval('#payGrid button small', els => els.map(e => e.textContent));
+  assert.deepEqual(labels, ['Pix', 'Dinheiro', 'Débito', 'Crédito', 'Outro', 'Não informado']);
+  assert.equal(await page.$eval('#payTotal', e => e.textContent.replace(/\s/g, ' ')), 'R$ 3.200,00');
+  assert.equal(await page.$eval('#payGrid [data-m="pix"] b', e => e.textContent.replace(/\s/g, ' ')), 'R$ 1.800,00');
+  const last = () => calls.filter(c => c.path.endsWith('/shop_finance') && c.method === 'POST').at(-1).body;
+  assert.equal(last().p_method, null);
+  assert.deepEqual([last().p_from.slice(8), last().p_to.slice(0, 8) === last().p_from.slice(0, 8)], ['01', true], 'padrão: mês atual inteiro');
+  await page.select('#method', 'pix');
+  await page.waitForFunction(() => document.querySelector('#pRevenueLabel').textContent.includes('Pix'));
+  assert.equal(last().p_method, 'pix');
+  await page.click('#payGrid [data-m="credit"]');
+  await page.waitForFunction(() => document.querySelector('#method').value === 'credit');
+  await page.waitForFunction(() => document.querySelector('#payGrid [data-m="credit"]')?.getAttribute('aria-pressed') === 'true');
+  assert.equal(last().p_method, 'credit');
+  const n = calls.length;
+  await page.select('#preset', 'today');
+  for (let i = 0; i < 100 && !calls.slice(n).some(c => c.path.endsWith('/shop_finance') && c.method === 'POST'); i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(last().p_from, last().p_to);
+  assert.equal(last().p_method, 'credit', 'filtro de forma combina com o período');
+  await shot(page, 'mobile-financeiro-formas');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sem overflow horizontal');
   assert.deepEqual(page.errors, []);
   await page.close();
 });

@@ -10,7 +10,24 @@
 <link rel="stylesheet" href="/menu.css">
 <link rel="stylesheet" href="/ui.css">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>.cards .card h2.ui-skeleton{width:70px}.dash-extra{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}.dash-extra div{background:#141f32;border:1px solid rgba(148,163,184,.1);border-radius:16px;padding:16px}.dash-extra small{color:#94a3b8;display:block}.dash-extra b{display:block;margin-top:4px;font-size:16px}.agenda table td .status-pill{font-size:11px}.agenda-wrap{overflow-x:auto}@media(max-width:768px){.dash-extra{grid-template-columns:1fr 1fr}.dash-extra div:last-child{grid-column:1/-1}}</style>
+<style>.cards .card h2.ui-skeleton{width:70px}.dash-extra{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}.dash-extra>*{background:#141f32;border:1px solid rgba(148,163,184,.1);border-radius:16px;padding:16px;color:inherit;text-decoration:none;display:block}.dash-extra small{color:#94a3b8;display:block}.dash-extra b{display:block;margin-top:4px;font-size:16px}.agenda table td .status-pill{font-size:11px}.agenda-wrap{overflow-x:auto}@media(max-width:768px){.dash-extra{grid-template-columns:1fr 1fr}.dash-extra>:last-child{grid-column:1/-1}}/* período + cards como atalhos */
+.period-bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:2px 0;-webkit-overflow-scrolling:touch}
+.period-bar::-webkit-scrollbar{display:none}
+.period-bar button{flex:none;border:1px solid #273449;background:#111b2d;color:#94a3b8;border-radius:999px;padding:7px 14px;font:500 13px Poppins,sans-serif;cursor:pointer;min-height:36px}
+.period-bar button[aria-pressed="true"]{background:#04a4dc;border-color:#04a4dc;color:#fff}
+.period-custom{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:-4px 0 14px}
+.period-custom[hidden]{display:none}
+.period-custom label{display:grid;gap:3px;color:#94a3b8;font-size:12px}
+.period-custom input{background:#0f172a;border:1px solid #334155;color:#fff;padding:8px 10px;border-radius:10px;min-height:40px;font:16px Poppins,sans-serif;color-scheme:dark}
+.period-custom button{min-height:40px}
+.period-range{color:#64748b;font-size:12px;margin:-8px 0 12px}
+a.card,a.dash-link{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a.card:active,a.dash-link:active{transform:scale(.985);border-color:rgba(25,184,237,.45)}
+a.dash-link:hover{border-color:rgba(25,184,237,.3)}
+a.card:focus-visible,a.dash-link:focus-visible{outline:2px solid #38c7f4;outline-offset:2px}
+.card:not([href]),.card:not([href]):hover{cursor:default;transform:none}
+@media(max-width:768px){.period-bar{margin:0 -2px 12px}.period-custom input{flex:1;min-width:0}.period-custom label{flex:1}}
+</style>
 </head>
 <body>
 <div class="layout">
@@ -26,21 +43,35 @@
       <a class="new-btn" href="/agendamentos/" style="text-decoration:none;display:inline-flex;align-items:center">Abrir Agenda</a>
     </header>
 
+    <nav class="period-bar" id="periodBar" aria-label="Período dos indicadores">
+      <button type="button" data-p="today" aria-pressed="true">Hoje</button>
+      <button type="button" data-p="yesterday" aria-pressed="false">Ontem</button>
+      <button type="button" data-p="week" aria-pressed="false">Semana</button>
+      <button type="button" data-p="month" aria-pressed="false">Mês</button>
+      <button type="button" data-p="custom" aria-pressed="false">Personalizado</button>
+    </nav>
+    <form class="period-custom" id="periodCustom" hidden>
+      <label>De<input type="date" id="pFrom" required></label>
+      <label>Até<input type="date" id="pTo" required></label>
+      <button class="ui-btn primary small" type="submit">Aplicar</button>
+    </form>
+    <p class="period-range" id="periodRange">&nbsp;</p>
+
     <section class="cards" aria-live="polite">
-      <div class="card"><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></div>
-        <div><span>Agendamentos Hoje</span><h2 id="kToday" class="ui-skeleton">0</h2><small id="kTodaySub">&nbsp;</small></div></div>
-      <div class="card"><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></svg></div>
-        <div><span>Faturamento</span><h2 id="kRevenue" class="ui-skeleton">0</h2><small id="kRevenueSub">Hoje (concluídos)</small></div></div>
-      <div class="card"><div class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></div>
-        <div><span>Clientes</span><h2 id="kClients" class="ui-skeleton">0</h2><small id="kClientsSub">&nbsp;</small></div></div>
-      <div class="card"><div class="icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="m8.6 8.5 11.4 6.5M8.6 15.5 20 9"/></svg></div>
-        <div><span>Serviços</span><h2 id="kServices" class="ui-skeleton">0</h2><small>Concluídos no mês</small></div></div>
+      <a class="card" id="cardAppts" href="/agendamentos/"><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></div>
+        <div><span id="lAppts">Agendamentos Hoje</span><h2 id="kToday" class="ui-skeleton">0</h2><small id="kTodaySub">&nbsp;</small></div></a>
+      <a class="card" id="cardRevenue" href="/lucros/"><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+        <div><span id="lRevenue">Faturamento Hoje</span><h2 id="kRevenue" class="ui-skeleton">0</h2><small id="kRevenueSub">Atendimentos concluídos</small></div></a>
+      <a class="card" id="cardClients" href="/clientes/"><div class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></div>
+        <div><span id="lClients">Clientes Hoje</span><h2 id="kClients" class="ui-skeleton">0</h2><small id="kClientsSub">&nbsp;</small></div></a>
+      <a class="card" id="cardServices" href="/servicos/"><div class="icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="m8.6 8.5 11.4 6.5M8.6 15.5 20 9"/></svg></div>
+        <div><span id="lServices">Serviços Hoje</span><h2 id="kServices" class="ui-skeleton">0</h2><small>Atendimentos concluídos</small></div></a>
     </section>
 
-    <section class="dash-extra" aria-label="Resumo do mês">
-      <div><small>Serviço mais vendido (mês)</small><b id="kTopService">—</b></div>
-      <div><small>Profissional com mais atendimentos</small><b id="kTopPro">—</b></div>
-      <div><small>Cancelados · Faltas (mês)</small><b id="kLost">—</b></div>
+    <section class="dash-extra" aria-label="Destaques do período">
+      <a class="dash-link" id="cardTopService" href="/servicos/"><small id="lTopService">Serviço mais vendido (hoje)</small><b id="kTopService">—</b></a>
+      <a class="dash-link" id="cardTopPro" href="/profissionais/"><small id="lTopPro">Profissional com mais atendimentos (hoje)</small><b id="kTopPro">—</b></a>
+      <div><small id="lLost">Cancelados · Faltas (hoje)</small><b id="kLost">—</b></div>
     </section>
 
     <section class="agenda">

@@ -1,4 +1,4 @@
-import { esc, isLightColor, safeUrl, errorMessage } from "/js/ui.js";
+import { esc, isLightColor, safeUrl, errorMessage, renderAvatar } from "/js/ui.js";
 import { slugFromUrl, loadPublicShop, themeColors, unavailableText } from "/js/public-api.js";
 import { createChatbot } from "/js/chatbot-engine.js";
 
@@ -18,7 +18,14 @@ function applyTheme(c) {
   r.setProperty("--border", isLightColor(c.background) ? "#dbe3ee" : "#223149");
   document.querySelector('meta[name="theme-color"]').setAttribute("content", c.background);
 }
-const fail = text => { $("shopName").textContent = "Agendamento online"; msgs.innerHTML = `<div class="state">${esc(text)}</div>`; };
+// Logo do estabelecimento (barbershops.logo_url, a mesma do "Meu site"); sem logo ou se falhar → logo padrão do VS Agenda.
+// A <img> só aparece depois de decidir, para a logo padrão não "piscar" antes da logo da empresa.
+function showLogo(url, alt) {
+  const img = $("shopLogo"), fallback = "/img/logo.png", src = safeUrl(url) || fallback;
+  img.onerror = () => { img.onerror = null; img.src = fallback; };
+  img.alt = alt || ""; img.src = src; img.classList.remove("pending");
+}
+const fail = text => { $("shopName").textContent = "Agendamento online"; showLogo(null); msgs.innerHTML = `<div class="state">${esc(text)}</div>`; };
 
 try {
   const data = await loadPublicShop(slug, "chatbot");
@@ -27,11 +34,11 @@ try {
     applyTheme(themeColors(data.shop, data.chatbot));
     document.title = `${data.shop.name} | Agendamento por chat`;
     $("shopName").textContent = data.shop.name;
-    const logo = safeUrl(data.shop.logo_url); if (logo) $("shopLogo").src = logo;
-    $("shopLogo").alt = `Logo ${data.shop.name}`;
+    showLogo(data.shop.logo_url, `Logo ${data.shop.name}`);
     const name = data.chatbot?.name || "Assistente Barber";
     $("botName").textContent = name;
-    document.querySelector(".avatar").textContent = name.charAt(0).toUpperCase();
+    // Foto do assistente (barbershop_settings.chatbot_avatar_url); sem foto → inicial do nome
+    renderAvatar(document.querySelector(".avatar"), data.chatbot?.avatar_url, name);
     if (data.shop.features?.site) { $("backSite").hidden = false; $("backSite").href = `/link-agendamento/?barbearia=${encodeURIComponent(slug)}`; }
     createChatbot({ data, slug, msgs, opts: $("chatOptions"), bar: $("chatInputbar"), input: $("chatInput"), send: $("chatSend") }).start();
   }

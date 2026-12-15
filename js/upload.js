@@ -28,3 +28,13 @@ export async function uploadShopImage(shopId, file, kind = "img") {
   if (error) throw error;
   return supabase.storage.from("shop-assets").getPublicUrl(path).data.publicUrl;
 }
+
+/** Apaga (melhor esforço) um arquivo enviado por uploadShopImage, só se estiver na pasta da própria empresa. */
+export async function deleteShopImage(shopId, url) {
+  const marker = "/storage/v1/object/public/shop-assets/";
+  const i = String(url || "").indexOf(marker);
+  if (i < 0) return;
+  const path = decodeURIComponent(String(url).slice(i + marker.length).split(/[?#]/)[0]);
+  if (!path.startsWith(`${shopId}/`) || path.includes("..")) return;
+  await supabase.storage.from("shop-assets").remove([path]).catch(() => {});
+}

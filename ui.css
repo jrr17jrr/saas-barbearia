@@ -141,3 +141,6 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
  .support-banner{padding-top:calc(8px + env(safe-area-inset-top,0px))}
  body.has-support-banner .notif-bell{top:calc(56px + env(safe-area-inset-top,0px))}
 }
+/* Avatar do assistente com foto (renderAvatar): circular, recortada sem distorção */
+.has-photo{overflow:hidden;padding:0!important}
+.has-photo>img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
