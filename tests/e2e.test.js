@@ -201,7 +201,7 @@ test('site público: fluxo completo Serviço → Profissional → Data → Horá
   await page.click('.booking-next');
   await page.waitForSelector('.booking-summary');
   await page.click('.booking-next');
-  await page.waitForSelector('.booking-success');
+  await page.waitForSelector('.vs-confirm');
   const bk = calls.find(c => c.method === 'POST' && c.path.endsWith('create_public_booking'));
   assert.equal(bk.body.p_slug, 'barbearia-teste');
   assert.equal(bk.body.p_service_id, SVC);
@@ -211,6 +211,140 @@ test('site público: fluxo completo Serviço → Profissional → Data → Horá
   assert.ok(!('p_price' in bk.body), 'preço nunca é enviado pelo navegador');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `overflow horizontal ${overflow}px`);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+// ---- Tela final do agendamento público + WhatsApp opcional ----
+const BR_DATE = d => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(d));
+const confirmRows = page => page.$$eval('.vs-confirm-row', rs => Object.fromEntries(rs.map(r => [r.querySelector('dt').textContent, r.querySelector('dd').firstChild.textContent.replace(/\s/g, ' ').trim()])));
+const waMessage = href => { const u = new URL(href); return { phone: u.pathname.slice(1), text: u.searchParams.get('text') }; };
+// o teste não sai para o wa.me: só registra o clique (o link real abre o WhatsApp do cliente)
+const trapWaClicks = page => page.evaluate(() => { window.__wa = 0; document.addEventListener('click', e => { if (e.target.closest('.vs-confirm-wa')) { e.preventDefault(); window.__wa++; } }, true); });
+async function bookOnSite(page, { name = 'Ricardo Lima', doubleClick = false } = {}) {
+  await page.click('#mainBook');
+  await clickText(page, '.booking-service-option', 'Corte');
+  await clickText(page, '.booking-service-option', 'Ana');
+  await page.waitForSelector('.booking-day');
+  await page.evaluate(() => document.querySelectorAll('.booking-day')[1].click());
+  await page.waitForSelector('.booking-time');
+  await page.evaluate(() => document.querySelector('.booking-time').click());
+  await page.click('.booking-next');
+  await page.type('#bName', name);
+  await page.type('#bPhone', '21988887777');
+  await page.click('.booking-next');
+  await page.waitForSelector('.booking-summary');
+  if (doubleClick) await page.evaluate(() => { const b = document.querySelector('.booking-next'); b.click(); b.click(); b.click(); });
+  else await page.click('.booking-next');
+  await page.waitForSelector('.vs-confirm');
+}
+const bookingPosts = () => calls.filter(c => c.method === 'POST' && c.path.endsWith('create_public_booking')).length;
+
+test('site público: tela final com resumo, WhatsApp opcional da empresa e sem duplicar (cliques, reload)', async () => {
+  calls.length = 0;
+  const page = await newPage({ mobile: true });
+  await page.goto(`${BASE}/link-agendamento/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await bookOnSite(page, { doubleClick: true });
+  assert.equal(bookingPosts(), 1, 'cliques repetidos em Confirmar não criam outro agendamento');
+  assert.equal(await page.$eval('.vs-confirm h3', e => e.textContent), 'Agendamento realizado! ✅');
+  assert.match(await page.$eval('.vs-confirm-shop', e => e.textContent), /Barbearia Teste/);
+  const rows = await confirmRows(page);
+  assert.deepEqual(rows, { Cliente: 'Ricardo Lima', 'Serviço': 'Corte', Profissional: 'Ana', Data: BR_DATE(slotA), 'Horário': '10:00', Valor: 'R$ 40,00', Status: 'Confirmado' });
+  // botão opcional → WhatsApp do estabelecimento (número cadastrado), mensagem preenchida
+  const href = await page.$eval('.vs-confirm-wa', a => a.href);
+  assert.equal(await page.$eval('.vs-confirm-wa', a => a.target), '_blank');
+  const wa = waMessage(href);
+  assert.equal(wa.phone, '5521999990000');
+  assert.equal(wa.text, `Olá! Acabei de realizar um agendamento pelo site.\n\nCliente: Ricardo Lima\nServiço: Corte\nProfissional: Ana\nData: ${BR_DATE(slotA)}\nHorário: 10:00\nValor: R$ 40,00\n\nAgendamento confirmado.`);
+  await shot(page, 'mobile-site-confirmacao');
+  await trapWaClicks(page);
+  for (let i = 0; i < 3; i++) await page.click('.vs-confirm-wa');
+  assert.equal(await page.evaluate(() => window.__wa), 3);
+  assert.equal(bookingPosts(), 1, 'tocar no WhatsApp várias vezes não cria agendamento');
+  // só leitura pública + 1 agendamento: nenhum pagamento, conclusão ou lançamento financeiro
+  const writes = calls.filter(c => c.method !== 'OPTIONS' && c.method !== 'GET').map(c => c.path.replace('/rest/v1/rpc/', ''));
+  assert.deepEqual([...new Set(writes)].sort(), ['create_public_booking', 'get_available_slots', 'get_public_shop']);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `overflow horizontal ${overflow}px`);
+  const box = await page.$eval('.vs-confirm-wa', e => { const r = e.getBoundingClientRect(); return { h: r.height, right: r.right }; });
+  assert.ok(box.h >= 44 && box.right <= 390, `botão do WhatsApp ${JSON.stringify(box)}`);
+  // recarregar mostra o mesmo resumo sem chamar o banco de novo
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('.booking-overlay.open .vs-confirm');
+  assert.equal((await confirmRows(page)).Cliente, 'Ricardo Lima');
+  assert.equal(bookingPosts(), 1, 'recarregar a tela final não duplica o agendamento');
+  // fechar encerra a tela final; novo reload volta ao site normal
+  await page.click('.vs-confirm-close');
+  await page.reload({ waitUntil: 'networkidle0' });
+  assert.equal(await page.$('.booking-overlay.open'), null);
+  assert.equal(bookingPosts(), 1);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('site público: empresa sem WhatsApp não mostra o botão; outra empresa abre o próprio número', async () => {
+  calls.length = 0;
+  const noWa = publicShop(); noWa.shop.whatsapp = null;
+  let page = await newPage({ mobile: true, publicData: noWa });
+  await page.goto(`${BASE}/link-agendamento/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  await bookOnSite(page);
+  assert.equal(await page.$('.vs-confirm-wa'), null, 'sem WhatsApp cadastrado → sem botão');
+  assert.equal((await confirmRows(page)).Status, 'Confirmado');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  // multi-tenant: outra empresa, outro número, outra logo
+  const other = publicShop(); other.shop.slug = 'studio-b'; other.shop.name = 'Studio B'; other.shop.whatsapp = '5511977776666'; other.shop.logo_url = 'https://example.invalid/logo-quebrada.png';
+  page = await newPage({ mobile: true, publicData: other });
+  await page.goto(`${BASE}/link-agendamento/?barbearia=studio-b`, { waitUntil: 'networkidle0' });
+  await bookOnSite(page, { name: 'Maria Souza' });
+  const wa = waMessage(await page.$eval('.vs-confirm-wa', a => a.href));
+  assert.equal(wa.phone, '5511977776666');
+  assert.match(wa.text, /Cliente: Maria Souza/);
+  assert.equal(calls.filter(c => c.method === 'POST' && c.path.endsWith('create_public_booking')).at(-1).body.p_slug, 'studio-b');
+  await page.waitForFunction(() => !document.querySelector('.vs-confirm-logo img'), { timeout: 8000 });
+  assert.equal(await page.$eval('.vs-confirm-logo b', e => e.textContent), 'S', 'logo quebrada → inicial');
+  await page.close();
+});
+
+test('chatbot: tela final com resumo e WhatsApp; recarregar não duplica; "Fazer outro agendamento" recomeça', async () => {
+  calls.length = 0;
+  const page = await newPage({ mobile: true });
+  await page.goto(`${BASE}/chatbot/?barbearia=barbearia-teste`, { waitUntil: 'networkidle0' });
+  const type = async v => { await page.waitForSelector('#chatInputbar:not(.hidden)'); await page.type('#chatInput', v); await page.click('#chatSend'); };
+  await type('Carlos Souza');
+  await type('(21) 97777-6666');
+  await clickText(page, '#chatOptions button', 'Corte');
+  await clickText(page, '#chatOptions button', 'Ana');
+  await page.waitForFunction(() => document.querySelectorAll('#chatOptions button').length > 1);
+  await page.evaluate(() => document.querySelectorAll('#chatOptions button')[1].click());
+  await page.waitForFunction(() => [...document.querySelectorAll('#chatOptions button')].some(b => /\d\d:\d\d/.test(b.textContent)));
+  await page.evaluate(() => [...document.querySelectorAll('#chatOptions button')].find(b => /\d\d:\d\d/.test(b.textContent)).click());
+  await clickText(page, '#chatOptions button', 'Confirmar agendamento');
+  await page.waitForSelector('#chatMessages .vs-confirm', { timeout: 10000 });
+  assert.equal(bookingPosts(), 1);
+  const rows = await confirmRows(page);
+  assert.equal(rows.Cliente, 'Carlos Souza'); assert.equal(rows.Status, 'Confirmado'); assert.equal(rows.Valor, 'R$ 40,00');
+  const wa = waMessage(await page.$eval('.vs-confirm-wa', a => a.href));
+  assert.equal(wa.phone, '5521999990000');
+  assert.match(wa.text, /^Olá! Acabei de realizar um agendamento pelo site\.\n\nCliente: Carlos Souza\nServiço: Corte\n/);
+  assert.match(wa.text, /\nAgendamento confirmado\.$/);
+  await shot(page, 'mobile-chatbot-confirmacao');
+  await trapWaClicks(page);
+  await page.click('.vs-confirm-wa'); await page.click('.vs-confirm-wa');
+  assert.equal(bookingPosts(), 1);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 1, `overflow horizontal ${overflow}px`);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('#chatMessages .vs-confirm');
+  assert.equal((await confirmRows(page)).Cliente, 'Carlos Souza');
+  assert.equal(bookingPosts(), 1, 'recarregar não duplica');
+  await clickText(page, '#chatOptions button', 'Fazer outro agendamento');
+  await page.waitForSelector('#chatInputbar:not(.hidden)');
+  assert.equal(await page.$('#chatMessages .vs-confirm'), null);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('#chatInputbar:not(.hidden)');
+  assert.equal(await page.$('#chatMessages .vs-confirm'), null, 'depois de recomeçar, reload abre o chat do zero');
+  assert.equal(bookingPosts(), 1);
   assert.deepEqual(page.errors, []);
   await page.close();
 });
@@ -236,7 +370,7 @@ test('chatbot: fluxo completo grava agendamento com canal chatbot', async () => 
   await page.waitForFunction(() => [...document.querySelectorAll('#chatOptions button')].some(b => /\d\d:\d\d/.test(b.textContent)));
   await page.evaluate(() => [...document.querySelectorAll('#chatOptions button')].find(b => /\d\d:\d\d/.test(b.textContent)).click());
   await clickText(page, '#chatOptions button', 'Confirmar agendamento');
-  await page.waitForFunction(() => document.querySelector('#chatMessages').textContent.includes('Agendamento confirmado'), { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#chatMessages').textContent.includes('Agendamento realizado'), { timeout: 10000 });
   const bk = calls.find(c => c.method === 'POST' && c.path.endsWith('create_public_booking'));
   assert.equal(bk.body.p_channel, 'chatbot');
   assert.equal(bk.body.p_professional_id, PRO2);

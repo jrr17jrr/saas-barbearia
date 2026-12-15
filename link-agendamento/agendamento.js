@@ -1,5 +1,6 @@
 import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, isValidPhone, normalizePhone, fmtPhone, maskPhoneInput, errorMessage, safeUrl, socialUrl, waLink } from "/js/ui.js";
 import { slugFromUrl, loadPublicShop, getSlots, book, prosForService, upcomingDays, themeColors, applySiteTheme, unavailableText } from "/js/public-api.js";
+import { confirmationInfo, confirmationHtml, confirmationWaLink, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
 
 const app = document.getElementById("app");
 const slug = slugFromUrl();
@@ -89,7 +90,7 @@ function setupBooking(tz) {
       </div>
     </div>`);
   const overlay = document.getElementById("bookingOverlay"), content = document.getElementById("bookingContent");
-  let st = {};
+  let st = {}, booking = false;
 
   const progress = n => document.querySelectorAll(".booking-progress span").forEach((x, i) => x.classList.toggle("active", i < n));
   const summary = () => `<div class="booking-selected"><b>${esc(st.service.name)}</b><small>${st.service.duration_minutes} min • ${brl(st.service.price)}${st.pro ? " • " + esc(st.pro.name) : ""}${st.slot ? " • " + fmtDate(st.slot.starts_at, tz) + " " + fmtTime(st.slot.starts_at, tz) : ""}</small></div>`;
@@ -97,11 +98,17 @@ function setupBooking(tz) {
 
   function open(service = null) {
     st = { name: st.name || "", phone: st.phone || "" };
+    clearConfirmation(slug, "site");
+    overlay.classList.remove("done"); document.getElementById("bookingTitle").textContent = "Agendar horário";
     overlay.classList.add("open"); document.body.classList.add("booking-open");
     if (service) { st.service = service; proStep(); } else serviceStep();
     setTimeout(() => content.querySelector("button")?.focus(), 50);
   }
-  function close() { overlay.classList.remove("open"); document.body.classList.remove("booking-open"); }
+  function close() {
+    // fechar a tela final encerra a confirmação guardada (o agendamento continua confirmado no banco)
+    if (overlay.classList.contains("done")) { clearConfirmation(slug, "site"); overlay.classList.remove("done"); }
+    overlay.classList.remove("open"); document.body.classList.remove("booking-open");
+  }
 
   function serviceStep() {
     progress(1);
@@ -173,26 +180,28 @@ function setupBooking(tz) {
     content.querySelector(".booking-back").onclick = dataStep;
     const btn = content.querySelector(".booking-next");
     btn.onclick = async () => {
-      btn.disabled = true; btn.textContent = "Confirmando...";
+      if (booking) return; // um único envio por confirmação (cliques repetidos não criam outro agendamento)
+      booking = true; btn.disabled = true; btn.textContent = "Confirmando...";
       try {
         const r = await book({ slug, serviceId: st.service.id, startsAt: st.slot.starts_at, name: st.name, whatsapp: st.phone, professionalId: st.pro?.id || st.slot.professional_id, channel: "site" });
-        success(r);
+        const info = confirmationInfo(r, data.shop, st.name);
+        saveConfirmation(slug, "site", info);
+        success(info);
       } catch (e) {
         document.getElementById("bErr").textContent = errorMessage(e);
         btn.disabled = false; btn.textContent = "Confirmar agendamento";
         if (String(e?.message).includes("SLOT_UNAVAILABLE")) { btn.textContent = "Escolher outro horário"; btn.onclick = timeStep; }
-      }
+      } finally { booking = false; }
     };
   }
-  function success(r) {
+  // Tela final: só chega aqui com o agendamento já gravado e confirmado no banco.
+  function success(info) {
     progress(6);
-    const when = `${fmtDate(r.starts_at, tz, { weekday: "long", day: "2-digit", month: "2-digit" })} às ${fmtTime(r.starts_at, tz)}`;
-    const wa = data.shop.whatsapp ? waLink(data.shop.whatsapp, `Olá! Acabei de agendar ${r.service_name} para ${when} pelo site. Nome: ${st.name}.`) : "";
-    content.innerHTML = `<div class="booking-success"><div>✓</div><h3>Agendamento confirmado!</h3><p>${esc(r.service_name)}<br>${esc(when)}${r.professional_name ? `<br>com ${esc(r.professional_name)}` : ""}</p>
-      <small>Guarde esta informação. Para remarcar ou cancelar, fale com o estabelecimento.</small>
-      ${wa ? `<a class="booking-next" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;display:block;text-align:center;margin-top:10px">Avisar o estabelecimento no WhatsApp</a>` : ""}
-      <button type="button" class="booking-back" style="margin-top:8px;width:100%">Fechar</button></div>`;
-    content.querySelector(".booking-back").onclick = close;
+    overlay.classList.add("done"); document.getElementById("bookingTitle").textContent = "Confirmação";
+    content.innerHTML = confirmationHtml(info, confirmationWaLink(data.shop.whatsapp, info),
+      '<div class="vs-confirm-actions"><button type="button" class="vs-confirm-close">Fechar</button></div>');
+    wireConfirmation(content);
+    content.querySelector(".vs-confirm-close").onclick = close;
   }
 
   document.getElementById("mainBook").addEventListener("click", e => { e.preventDefault(); if (data.services.length) open(); });
@@ -200,5 +209,8 @@ function setupBooking(tz) {
   overlay.querySelector(".booking-close").onclick = close;
   overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && overlay.classList.contains("open")) close(); });
-  if (new URLSearchParams(location.search).has("agendar")) open();
+  // Recarregou a página na tela final? Mostra o mesmo resumo de novo, sem chamar o banco.
+  const saved = loadConfirmation(slug, "site");
+  if (saved) { overlay.classList.add("open"); document.body.classList.add("booking-open"); success(saved); }
+  else if (new URLSearchParams(location.search).has("agendar")) open();
 }

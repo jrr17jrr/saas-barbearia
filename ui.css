@@ -144,3 +144,32 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
 /* Avatar do assistente com foto (renderAvatar): circular, recortada sem distorção */
 .has-photo{overflow:hidden;padding:0!important}
 .has-photo>img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+
+/* ------------------------------------------------------------------ tela final do agendamento público (site + chatbot)
+   Usa as cores do tema de cada página: --site-* no site, --p/--surface/... no chatbot. */
+.vs-confirm{--c-primary:var(--site-primary,var(--p,#08a9df));--c-primary-text:var(--site-primary-text,var(--pt,#fff));--c-surface:var(--site-surface,var(--surface,#0d1728));--c-text:var(--site-text,var(--surface-text,#fff));--c-muted:var(--site-muted,var(--muted,#8190a5));--c-border:var(--site-border,var(--border,#223149));color:var(--c-text);text-align:left;display:grid;gap:12px}
+.vs-confirm-shop{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;min-width:0}
+.vs-confirm-shop>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-confirm-logo{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--c-primary);color:var(--c-primary-text);border:2px solid var(--c-primary)}
+.vs-confirm-logo b{font-size:16px}
+.vs-confirm-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--c-surface)}
+.vs-confirm h3{font-size:20px;line-height:1.25;margin:2px 0 0}
+.vs-confirm-sub{color:var(--c-muted);font-size:13px;margin:-6px 0 0}
+.vs-confirm-list{margin:0;background:var(--c-surface);border:1px solid var(--c-border);border-radius:14px;padding:4px 14px}
+.vs-confirm-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0;border-bottom:1px solid var(--c-border);font-size:14px}
+.vs-confirm-row:last-child{border-bottom:0}
+.vs-confirm-row dt{color:var(--c-muted);flex:none}
+.vs-confirm-row dd{margin:0;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.vs-confirm-row dd small{display:block;font-weight:400;font-size:11px;color:var(--c-muted)}
+.vs-confirm-status{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(22,163,74,.16);color:#22c55e;font-size:12px;font-weight:700}
+.vs-confirm-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.vs-confirm-wa{display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:12px 16px;border-radius:12px;background:#25d366;color:#052e16;font-weight:700;font-size:14px;line-height:1.3;text-align:center;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.vs-confirm-wa:hover{filter:brightness(1.05)}
+.vs-confirm-wa:focus-visible{outline:3px solid var(--c-primary);outline-offset:2px}
+.vs-confirm-wa svg{flex:none}
+.vs-confirm-note{color:var(--c-muted);font-size:12px;text-align:center;margin:-4px 0 0}
+.vs-confirm-actions{display:grid;gap:8px}
+.vs-confirm-actions button{min-height:46px;width:100%;border-radius:10px;font-weight:600;cursor:pointer;border:1px solid var(--c-border);background:transparent;color:var(--c-text);font-size:14px}
+.vs-confirm-actions button.primary{border:0;background:var(--c-primary);color:var(--c-primary-text)}
+.msg.msg-card{max-width:100%;width:100%;padding:16px;border-radius:16px}
+@media(max-width:380px){.vs-confirm-row{font-size:13px}.vs-confirm h3{font-size:18px}.vs-confirm-wa{font-size:13px}}

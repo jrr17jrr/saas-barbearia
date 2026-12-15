@@ -63,3 +63,4 @@ body{max-width:100%;overflow-x:hidden}
  .booking-overlay{inset:0;z-index:10030}
  .booking-modal{max-height:92dvh;padding-bottom:calc(22px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
 }
+.booking-overlay.done .booking-progress,.booking-overlay.done .booking-header small{display:none}.booking-overlay.done .vs-confirm{margin-top:14px}

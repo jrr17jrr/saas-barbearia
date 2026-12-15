@@ -1,8 +1,10 @@
 // Motor do chatbot de agendamento. Usa a MESMA disponibilidade/reserva do site (RPCs do banco).
 import { esc, brl, fmtTime, fmtDate, WEEKDAYS_SHORT, weekday, isValidPhone, normalizePhone, fmtPhone, errorMessage } from "/js/ui.js";
 import { getSlots, book, prosForService, upcomingDays } from "/js/public-api.js";
+import { confirmationInfo, confirmationHtml, confirmationWaLink, wireConfirmation, saveConfirmation, loadConfirmation, clearConfirmation } from "/js/booking-confirmation.js";
 
-export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing = true }) {
+// persist: guarda a última confirmação na aba para recarregar sem perder o resumo (página pública do chat).
+export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing = true, persist = false }) {
   const tz = data.shop.timezone || "America/Sao_Paulo";
   const bot = data.chatbot || {};
   let state = {}, busy = false;
@@ -43,8 +45,24 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
     opts.querySelector("button")?.focus({ preventScroll: true });
   }
 
-  async function start() {
-    msgs.innerHTML = ""; opts.innerHTML = ""; state = {};
+  // Tela final: cartão com o resumo + WhatsApp opcional. Só é chamada com o agendamento já confirmado no banco.
+  function showConfirmation(info) {
+    const d = document.createElement("div");
+    d.className = "msg msg-card";
+    d.innerHTML = confirmationHtml(info, confirmationWaLink(data.shop.whatsapp, info));
+    wireConfirmation(d);
+    msgs.appendChild(d);
+    bar.classList.add("hidden"); opts.style.gridTemplateColumns = "1fr";
+    opts.innerHTML = '<button type="button" id="chatAgain">Fazer outro agendamento</button>';
+    opts.querySelector("#chatAgain").onclick = () => { if (persist) clearConfirmation(slug, "chatbot"); start(); };
+    d.scrollIntoView?.({ block: "start" });
+  }
+
+  async function start({ restore = false } = {}) {
+    msgs.innerHTML = ""; opts.innerHTML = ""; opts.style.gridTemplateColumns = ""; state = {};
+    // Recarregou a página depois de agendar? Mostra o mesmo resumo, sem chamar o banco de novo.
+    const saved = restore && persist ? loadConfirmation(slug, "chatbot") : null;
+    if (saved) return showConfirmation(saved);
     if (!data.services.length) return botSay("No momento não há serviços disponíveis para agendamento online. Entre em contato com o estabelecimento.", 300);
     await botSay(esc(bot.greeting || "Olá! Vou te ajudar a agendar seu horário."), 400);
     await botSay("Qual é o seu nome?", 500);
@@ -105,10 +123,10 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
       await botSay("Confirmando...", 200);
       try {
         const r = await book({ slug, serviceId: state.service.id, startsAt: state.slot.starts_at, name: state.name, whatsapp: state.phone, professionalId: state.pro?.id || state.slot.professional_id, channel: "chatbot" });
-        await botSay(`Tudo certo! ✅ Agendamento confirmado.<br><b>${esc(r.service_name)}</b><br>${fmtDate(r.starts_at, tz, { weekday: "long", day: "2-digit", month: "2-digit" })} às ${fmtTime(r.starts_at, tz)}${r.professional_name ? ` com ${esc(r.professional_name)}` : ""}`, 500);
-        await botSay("Se precisar remarcar ou cancelar, fale com o estabelecimento pelo WhatsApp. Até logo! 👋", 500);
-        opts.innerHTML = '<button type="button" id="chatAgain">Fazer outro agendamento</button>';
-        opts.querySelector("#chatAgain").onclick = start;
+        const info = confirmationInfo(r, data.shop, state.name);
+        if (persist) saveConfirmation(slug, "chatbot", info);
+        await botSay("Tudo certo! ✅", 300);
+        showConfirmation(info);
       } catch (e) {
         const msg = String(e?.message || "");
         await botSay(esc(errorMessage(e)), 400);
@@ -117,5 +135,5 @@ export function createChatbot({ data, slug, msgs, opts, bar, input, send, typing
       } finally { busy = false; }
     });
   }
-  return { start };
+  return { start: () => start({ restore: true }) };
 }

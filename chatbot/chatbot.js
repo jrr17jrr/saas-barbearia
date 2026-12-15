@@ -40,7 +40,7 @@ try {
     // Foto do assistente (barbershop_settings.chatbot_avatar_url); sem foto → inicial do nome
     renderAvatar(document.querySelector(".avatar"), data.chatbot?.avatar_url, name);
     if (data.shop.features?.site) { $("backSite").hidden = false; $("backSite").href = `/link-agendamento/?barbearia=${encodeURIComponent(slug)}`; }
-    createChatbot({ data, slug, msgs, opts: $("chatOptions"), bar: $("chatInputbar"), input: $("chatInput"), send: $("chatSend") }).start();
+    createChatbot({ data, slug, msgs, opts: $("chatOptions"), bar: $("chatInputbar"), input: $("chatInput"), send: $("chatSend"), persist: true }).start();
   }
 } catch (e) {
   fail(errorMessage(e, "Não foi possível carregar o chat. Verifique sua conexão."));
