@@ -167,3 +167,18 @@ test('barbearia suspensa: gerente perde a escrita de configuração', async () =
   assert.equal(up.affectedRows, 0);
   await as(db, A(admin), tx => rpc(tx, 'admin_update_barbershop', { p_id: shop.id, p_patch: { status: 'active' } }));
 });
+
+const nextTuesday = () => { const d = new Date(Date.now() + 2 * 86400000); while (d.getUTCDay() !== 2) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+test('barbeiro conclui atendimento com pagamento, mas não vê valores no dashboard por período', async () => {
+  const a = await as(db, A(barber), tx => rpc(tx, 'panel_create_appointment', {
+    p_shop_id: shop.id, p_service_id: svc.id, p_starts_at: nextTuesday() + 'T10:00:00-03:00',
+    p_client_name: 'Cliente Pix', p_professional_id: pro.id })).then(r => r.rows[0]);
+  const done = (await as(db, A(barber), tx => tx.query('select public.complete_appointment($1, $2) j', [a.id, 'debit']))).rows[0].j;
+  assert.equal(done.payment_method, 'debit');
+  const p = (await as(db, A(barber), tx => tx.query(`select public.shop_dashboard_period($1, 'month') j`, [shop.id]))).rows[0].j;
+  assert.equal(p.finance_visible, false);
+  assert.equal(p.revenue, null);
+  const m = (await as(db, A(manager), tx => tx.query(`select public.shop_dashboard_period($1, 'custom', $2::date, $2::date) j`, [shop.id, done.starts_at.slice(0, 10)]))).rows[0].j;
+  assert.equal(m.finance_visible, true);
+  await expectError(as(db, A(outsider), tx => tx.query('select public.complete_appointment($1, $2) j', [a.id, 'pix'])), /NOT_FOUND/);
+});

@@ -22,7 +22,17 @@
 .bars .bar small{color:#94a3b8;font-size:11px}.bars .bar b{font-size:11px;color:#cbd5e1;white-space:nowrap}
 .rule-note{color:#94a3b8;font-size:12px;margin:-6px 0 16px}
 .payment p .status-pill{margin-left:6px}
-@media(max-width:768px){.period-summary{grid-template-columns:1fr 1fr}}
+.pay-split{margin:0 0 18px}
+.pay-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
+.pay-head h2{margin:0}
+.pay-total{text-align:right}.pay-total small{display:block;color:#94a3b8;font-size:12px}.pay-total b{font-size:20px}
+.pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.pay-grid button{display:grid;gap:2px;text-align:left;background:#0f172a;border:1px solid #273449;border-radius:12px;padding:10px 12px;color:#fff;cursor:pointer;font:inherit;min-height:44px}
+.pay-grid button[aria-pressed="true"]{border-color:#04a4dc;box-shadow:0 0 0 1px #04a4dc inset}
+.pay-grid small{color:#94a3b8;font-size:12px}.pay-grid b{font-size:15px}.pay-grid em{font-style:normal;color:#64748b;font-size:11px}
+.pay-grid i{display:block;height:4px;border-radius:4px;background:#1e293b;margin-top:4px;overflow:hidden}.pay-grid i span{display:block;height:100%;background:linear-gradient(90deg,#19b8ed,#0e7fae)}
+.pay-tag{display:inline-block;margin-left:6px;font-size:11px;padding:2px 8px;border-radius:20px;background:#12394b;color:#67e8f9}
+@media(max-width:768px){.period-summary{grid-template-columns:1fr 1fr}.pay-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pay-grid button{padding:9px 10px}.period label{flex:1 1 140px}.period select,.period input{width:100%;font-size:16px}}
 </style>
 </head>
 <body>
@@ -40,15 +50,20 @@
       <div class="card"><h3>Ticket Médio</h3><h2 id="cTicket">—</h2><p>No período selecionado</p></div>
     </section>
     <form class="period" id="periodForm">
-      <label>Período<select id="preset"><option value="month">Este mês</option><option value="week">Esta semana</option><option value="30">Últimos 30 dias</option><option value="prev">Mês anterior</option><option value="custom">Personalizado</option></select></label>
+      <label>Período<select id="preset"><option value="today">Hoje</option><option value="yesterday">Ontem</option><option value="week">Esta semana</option><option value="month" selected>Este mês</option><option value="30">Últimos 30 dias</option><option value="prev">Mês anterior</option><option value="custom">Personalizado</option></select></label>
       <label>De<input type="date" id="from"></label><label>Até<input type="date" id="to"></label>
+      <label>Forma de pagamento<select id="method"><option value="">Todas</option><option value="pix">Pix</option><option value="cash">Dinheiro</option><option value="debit">Débito</option><option value="credit">Crédito</option><option value="other">Outro</option></select></label>
       <button class="ui-btn primary" type="submit">Aplicar</button>
     </form>
     <section class="period-summary" aria-live="polite">
-      <div><small>Faturamento no período</small><b id="pRevenue">—</b></div>
+      <div><small id="pRevenueLabel">Faturamento no período</small><b id="pRevenue">—</b></div>
       <div><small>Atendimentos concluídos</small><b id="pCount">—</b></div>
       <div><small>Previsto (confirmados)</small><b id="pExpected">—</b></div>
       <div><small>Cancelados · Faltas</small><b id="pLost">—</b></div>
+    </section>
+    <section class="pay-split finance-box" aria-live="polite" aria-labelledby="payTitle">
+      <div class="pay-head"><h2 id="payTitle">Por forma de pagamento</h2><div class="pay-total"><small>Total no período</small><b id="payTotal">—</b></div></div>
+      <div class="pay-grid" id="payGrid"></div>
     </section>
     <section class="finance-layout">
       <div class="finance-box"><h2>Histórico</h2><div id="history"></div></div>

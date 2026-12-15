@@ -57,6 +57,19 @@
 .msg-options{display:grid;gap:8px}
 .msg-options button{text-align:left;border:1px solid #334155;background:#1e293b;color:#fff;padding:12px;border-radius:10px;cursor:pointer}
 .msg-options small{display:block;color:#94a3b8}
+.slot-actions .complete{background:#04a4dc;color:#fff;font-weight:600}
+.slot-actions .complete:hover{background:#0390c2}
+.slot-main small.paid{color:#86efac}
+.complete-info{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.complete-info span{display:grid;gap:1px;margin:0}
+.complete-info small{color:#94a3b8;font-size:11px}
+#cAmount{font-size:18px;font-weight:600}
+.pay-pick{border:0;padding:0;margin:12px 0 4px}
+.pay-pick legend{color:#cbd5e1;font-size:13px;margin-bottom:8px;padding:0}
+.pay-pick [role=radiogroup]{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pay-pick button{min-height:46px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;border-radius:12px;font:500 14px Poppins,sans-serif;cursor:pointer;padding:8px}
+.pay-pick button[aria-checked="true"]{background:#12394b;border-color:#04a4dc;color:#fff;box-shadow:0 0 0 1px #04a4dc inset}
+@media(max-width:600px){.slot-actions .complete{grid-column:1/-1;min-height:44px}.pay-pick [role=radiogroup]{grid-template-columns:1fr 1fr}.pay-pick button:last-child{grid-column:1/-1}#cAmount{font-size:18px}}
 </style>
 </head>
 <body>

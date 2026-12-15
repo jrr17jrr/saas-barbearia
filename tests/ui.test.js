@@ -99,3 +99,27 @@ test('Central de Notificações: classe do body não reaproveita estilo de item 
   assert.doesNotMatch(css, new RegExp(`(^|[},\\s])\\.${cls}\\b`, 'm'), `.${cls} tem estilo próprio e vazaria para o <body>`);
   assert.match(readFileSync(new URL('../menu.css', import.meta.url), 'utf8'), /html\{background:#0b1220\}/);
 });
+
+test('periodRange: Hoje/Ontem/Semana (seg–dom)/Mês inteiro, como no banco', async () => {
+  const { periodRange } = await import('../js/ui.js');
+  assert.deepEqual(periodRange('today', '2026-12-15'), ['2026-12-15', '2026-12-15']);
+  assert.deepEqual(periodRange('yesterday', '2026-12-01'), ['2026-11-30', '2026-11-30']);
+  assert.deepEqual(periodRange('week', '2026-12-15'), ['2026-12-14', '2026-12-20']); // terça
+  assert.deepEqual(periodRange('week', '2026-12-20'), ['2026-12-14', '2026-12-20']); // domingo
+  assert.deepEqual(periodRange('week', '2026-12-14'), ['2026-12-14', '2026-12-20']); // segunda
+  assert.deepEqual(periodRange('month', '2026-12-15'), ['2026-12-01', '2026-12-31']);
+  assert.deepEqual(periodRange('month', '2028-02-10'), ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(periodRange('month', '2026-01-31'), ['2026-01-01', '2026-01-31']);
+});
+
+test('parseMoney aceita formatos brasileiros e recusa vazio', async () => {
+  const { parseMoney, moneyInput } = await import('../js/ui.js');
+  assert.equal(parseMoney('35'), 35);
+  assert.equal(parseMoney('35,5'), 35.5);
+  assert.equal(parseMoney('R$ 1.234,56'), 1234.56);
+  assert.equal(parseMoney('40.00'), 40);
+  assert.equal(parseMoney('1.500'), 1500);
+  assert.ok(Number.isNaN(parseMoney('')));
+  assert.ok(Number.isNaN(parseMoney('abc')));
+  assert.equal(moneyInput(40), '40,00');
+});

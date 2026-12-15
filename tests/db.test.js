@@ -787,3 +787,129 @@ test('foto do chatbot: só arquivo da própria pasta em shop-assets, sai no get_
   const back = await as(db, { role: 'anon' }, tx => tx.query(`select public.get_public_shop($1, 'chatbot') j`, [shopA.slug]));
   assert.equal(back.rows[0].j.chatbot.avatar_url, null);
 });
+
+// ------------------------------------------------------------------ Conclusão com pagamento / faturamento por período
+const TZ = 'America/Sao_Paulo';
+const spToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+const addD = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const fin = (uid, from, to, method = null) => as(db, { role: 'authenticated', uid }, tx =>
+  tx.query('select public.shop_finance($1, $2::date, $3::date, $4) j', [shopA.id, from, to, method])).then(r => r.rows[0].j);
+const dashP = (uid, period, from = null, to = null, shop = shopA.id) => as(db, { role: 'authenticated', uid }, tx =>
+  tx.query('select public.shop_dashboard_period($1, $2, $3::date, $4::date) j', [shop, period, from, to])).then(r => r.rows[0].j);
+const complete = (uid, id, method, amount = null) => as(db, { role: 'authenticated', uid }, tx =>
+  tx.query('select public.complete_appointment($1, $2, $3) j', [id, method, amount])).then(r => r.rows[0].j);
+
+test('faturamento: agendar não fatura; concluir com Pix fatura o valor ajustado; repetir não duplica; cancelado e falta não somam', async () => {
+  const d7 = addD(day, 7);
+  const mk = hhmm => as(db, { role: 'authenticated', uid: ownerA }, tx => rpc(tx, 'panel_create_appointment', {
+    p_shop_id: shopA.id, p_service_id: svcA.id, p_starts_at: iso(d7, hhmm), p_client_name: `Pag ${hhmm}`, p_professional_id: proA1.id })).then(r => r.rows[0]);
+  const x = await mk('10:00');
+  let f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 0, 'agendamento criado não é faturamento');
+  assert.equal(Number(f.period.expected), 40, 'aparece só como previsto');
+  let p = await dashP(ownerA, 'custom', d7, d7);
+  assert.equal(p.appointments, 1);
+  assert.equal(Number(p.revenue), 0);
+
+  const done = await complete(ownerA, x.id, 'pix', 35);
+  assert.equal(done.already_completed, false);
+  assert.equal(done.status, 'completed');
+  assert.equal(done.payment_method, 'pix');
+  assert.equal(Number(done.paid_amount), 35);
+  f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 35, 'valor ajustado na conclusão');
+  assert.equal(Number(f.by_method.pix.revenue), 35);
+  // segunda conclusão (duplo toque/reenvio) não altera nem duplica
+  const again = await complete(ownerA, x.id, 'cash', 999);
+  assert.equal(again.already_completed, true);
+  assert.equal(again.payment_method, 'pix');
+  f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 35);
+  assert.equal(f.period.completed, 1);
+
+  // cancelado e falta não somam; falta não pode ser "concluída" direto
+  const y = await mk('11:00'), z = await mk('15:00');
+  await as(db, { role: 'authenticated', uid: ownerA }, tx => rpc(tx, 'set_appointment_status', { p_appointment_id: y.id, p_status: 'cancelled' }));
+  await as(db, { role: 'authenticated', uid: ownerA }, tx => rpc(tx, 'set_appointment_status', { p_appointment_id: z.id, p_status: 'no_show' }));
+  await expectError(complete(ownerA, z.id, 'pix'), /INVALID_STATUS/);
+  await expectError(complete(ownerA, y.id, 'pix'), /INVALID_STATUS/);
+  f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 35);
+  assert.equal(f.period.cancelled, 1);
+  assert.equal(f.period.no_show, 1);
+
+  // sem valor informado usa o preço do agendamento; filtros por forma de pagamento
+  const w = await mk('16:00');
+  await complete(ownerA, w.id, 'credit');
+  f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 75);
+  assert.equal(Number(f.total_all_methods), 75);
+  assert.deepEqual(Object.fromEntries(Object.entries(f.by_method).map(([k, v]) => [k, Number(v.revenue)])), { pix: 35, cash: 0, debit: 0, credit: 40, other: 0, none: 0 });
+  assert.equal(Number((await fin(ownerA, d7, d7, 'pix')).period.revenue), 35);
+  const credit = await fin(ownerA, d7, d7, 'credit');
+  assert.equal(Number(credit.period.revenue), 40);
+  assert.deepEqual(credit.history.map(h => h.payment_method), ['credit']);
+  assert.equal(Number((await fin(ownerA, d7, d7, 'debit')).period.revenue), 0);
+  await expectError(fin(ownerA, d7, d7, 'bitcoin'), /INVALID_PAYMENT_METHOD/);
+  await expectError(complete(ownerA, w.id, 'cheque'), /INVALID_PAYMENT_METHOD/);
+  await expectError(complete(ownerA, w.id, 'pix', -1), /INVALID_AMOUNT/);
+
+  // voltar para confirmado descarta o pagamento (receita sai); nova conclusão grava a nova forma
+  await as(db, { role: 'authenticated', uid: ownerA }, tx => rpc(tx, 'set_appointment_status', { p_appointment_id: w.id, p_status: 'confirmed' }));
+  const back = (await db.query('select payment_method, paid_amount from public.appointments where id = $1', [w.id])).rows[0];
+  assert.deepEqual(back, { payment_method: null, paid_amount: null });
+  assert.equal(Number((await fin(ownerA, d7, d7)).period.revenue), 35);
+  await complete(ownerA, w.id, 'cash', 42.5);
+  f = await fin(ownerA, d7, d7);
+  assert.equal(Number(f.period.revenue), 77.5);
+  assert.equal(Number(f.by_method.cash.revenue), 42.5);
+
+  // Dashboard e Financeiro: mesmo período → mesmo faturamento
+  p = await dashP(ownerA, 'custom', d7, d7);
+  assert.equal(Number(p.revenue), Number(f.period.revenue));
+  assert.equal(p.completed, 2);
+  assert.equal(p.cancelled, 1);
+  assert.equal(p.no_show, 1);
+  assert.equal(p.top_service.name, 'Corte');
+  assert.equal(p.top_professional.name, proA1.name);
+
+  // pagamento só por RPC; outra empresa não conclui nem consulta
+  await expectError(as(db, { role: 'authenticated', uid: ownerA }, tx => tx.query('update public.appointments set paid_amount = 1 where id = $1', [x.id])), /permission denied/);
+  await expectError(as(db, { role: 'authenticated', uid: ownerA }, tx => tx.query(`update public.appointments set payment_method = 'cash' where id = $1`, [x.id])), /permission denied/);
+  const pending = await mk('17:00');
+  await expectError(complete(ownerB, pending.id, 'pix'), /NOT_FOUND/);
+  await expectError(complete(outsider, pending.id, 'pix'), /NOT_FOUND/);
+  await expectError(as(db, { role: 'anon' }, tx => tx.query('select public.complete_appointment($1, $2)', [pending.id, 'pix'])), /permission denied/);
+  await expectError(dashP(ownerB, 'today', null, null, shopA.id), /FORBIDDEN/);
+  await expectError(as(db, { role: 'authenticated', uid: ownerB }, tx => tx.query('select public.shop_finance($1, null, null, $2)', [shopA.id, 'pix'])), /FORBIDDEN/);
+  assert.equal((await db.query('select status from public.appointments where id = $1', [pending.id])).rows[0].status, 'confirmed');
+  const b = await as(db, { role: 'authenticated', uid: ownerB }, tx => tx.query('select public.shop_finance($1, $2::date, $3::date) j', [shopB.id, d7, d7]));
+  assert.equal(Number(b.rows[0].j.period.revenue), 0, 'receita da A não aparece na B');
+});
+
+test('períodos Hoje/Ontem/Semana/Mês/Personalizado e consistência Dashboard × Financeiro', async () => {
+  const t = spToday();
+  const wd = new Date(t + 'T12:00:00Z').getUTCDay();
+  const monday = addD(t, wd === 0 ? -6 : 1 - wd);
+  const first = t.slice(0, 8) + '01';
+  const nextFirst = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7), 1)).toISOString().slice(0, 10);
+  const expect = { today: [t, t], yesterday: [addD(t, -1), addD(t, -1)], week: [monday, addD(monday, 6)], month: [first, addD(nextFirst, -1)] };
+  for (const [period, [from, to]] of Object.entries(expect)) {
+    const p = await dashP(ownerA, period);
+    assert.deepEqual([p.period, p.from, p.to], [period, from, to], period);
+    const f = await fin(ownerA, from, to);
+    assert.equal(Number(p.revenue), Number(f.period.revenue), `faturamento ${period}`);
+  }
+  // concluídos antigos (sem forma registrada) continuam receita, em "Não informado"
+  const today = await fin(ownerA, t, t);
+  assert.ok(Number(today.by_method.none.revenue) >= 40);
+  const dash = (await as(db, { role: 'authenticated', uid: ownerA }, tx => tx.query('select public.shop_dashboard($1) j', [shopA.id]))).rows[0].j;
+  assert.equal(Number(dash.revenue_today), Number((await dashP(ownerA, 'today')).revenue));
+  assert.equal(Number(dash.revenue_month), Number((await dashP(ownerA, 'month')).revenue));
+  assert.equal(Number(dash.revenue_week), Number((await dashP(ownerA, 'week')).revenue));
+  const c = await dashP(ownerA, 'custom', t, addD(t, 2));
+  assert.deepEqual([c.from, c.to], [t, addD(t, 2)]);
+  await expectError(dashP(ownerA, 'custom', t, addD(t, -1)), /INVALID_RANGE/);
+  await expectError(dashP(ownerA, 'custom'), /INVALID_RANGE/);
+  await expectError(dashP(ownerA, 'decada'), /INVALID_PERIOD/);
+});

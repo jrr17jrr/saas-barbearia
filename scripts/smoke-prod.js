@@ -100,6 +100,17 @@ await check('Supabase: migration 13 aplicada (foto do assistente: get_public_sho
   if (j?.available !== true) return `chatbot público indisponível (${j?.reason || 'sem resposta'})`;
   return 'avatar_url' in (j.chatbot || {}) ? true : 'migration 20261214000100_chatbot_avatar.sql pendente no Supabase';
 });
+await check('Supabase: migration 14 aplicada (conclusão com pagamento e dashboard por período; anon recusado)', async () => {
+  for (const [fn, args] of [['complete_appointment', { p_appointment_id: '00000000-0000-4000-8000-000000000000', p_payment_method: 'pix' }],
+    ['shop_dashboard_period', { p_shop_id: '00000000-0000-4000-8000-000000000000', p_period: 'today' }],
+    ['shop_finance', { p_shop_id: '00000000-0000-4000-8000-000000000000', p_method: 'pix' }]]) {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404 || j.code === 'PGRST202') return `${fn} inexistente → migration 20261215000100_payments_period.sql pendente no Supabase`;
+    if (r.ok) return `${fn} executável por anon (grants errados)`;
+  }
+  return true;
+});
 let pushHealth = null;
 const health = async () => (pushHealth ??= await (await fetch(`${APP}/api/push/health/`, { redirect: 'manual' })).json().catch(() => ({})));
 await check('Vercel: SUPABASE_SERVICE_ROLE_KEY configurada (dispatcher lê fila e inscrições)', async () => {

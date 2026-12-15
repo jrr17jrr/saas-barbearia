@@ -7,6 +7,18 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const brl = v => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const DEFAULT_TZ = "America/Sao_Paulo";
 
+// ------------------------------------------------------------------ pagamentos (mesmos códigos do banco)
+export const PAYMENT_METHODS = [["pix", "Pix"], ["cash", "Dinheiro"], ["debit", "Cartão de débito"], ["credit", "Cartão de crédito"], ["other", "Outro"]];
+export const PAYMENT_SHORT = { pix: "Pix", cash: "Dinheiro", debit: "Débito", credit: "Crédito", other: "Outro", none: "Não informado" };
+// "35", "35,5", "R$ 1.234,56", "40.00" → número; vazio/inválido → NaN
+export function parseMoney(v) {
+  const s = String(v ?? "").replace(/[^\d,.]/g, "");
+  if (!/\d/.test(s)) return NaN;
+  const n = s.includes(",") ? Number(s.replace(/\./g, "").replace(",", ".")) : /^\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replace(/\./g, "")) : Number(s);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+export const moneyInput = v => Number(v || 0).toFixed(2).replace(".", ",");
+
 // ------------------------------------------------------------------ datas no fuso da barbearia
 export function dateKey(d = new Date(), tz = DEFAULT_TZ) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
@@ -30,6 +42,14 @@ export function addDays(key, n) {
 export function weekday(key) {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
+}
+// Períodos do Dashboard/Financeiro — mesma definição de private.period_bounds no banco
+// (semana = segunda a domingo; mês = mês inteiro).
+export function periodRange(period, today) {
+  if (period === "yesterday") return [addDays(today, -1), addDays(today, -1)];
+  if (period === "week") { const wd = weekday(today); const mon = addDays(today, wd === 0 ? -6 : 1 - wd); return [mon, addDays(mon, 6)]; }
+  if (period === "month") { const first = today.slice(0, 8) + "01"; const next = addDays(first, 32).slice(0, 8) + "01"; return [first, addDays(next, -1)]; }
+  return [today, today];
 }
 export const WEEKDAYS_SHORT = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 export const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];

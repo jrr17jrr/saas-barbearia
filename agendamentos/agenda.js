@@ -2,7 +2,7 @@ import { initPanel, watchAppointments, notifyError } from "/js/app.js";
 import {
   esc, brl, fmtTime, fmtDateLong, dateKey, addDays, weekday, zonedToISO, WEEKDAYS_SHORT,
   openModal, closeModal, modalHead, confirmDialog, toast, setState, stateHTML, withBusy, errorMessage,
-  fmtPhone, waLink, maskPhoneInput, isValidPhone, debounce,
+  fmtPhone, waLink, maskPhoneInput, isValidPhone, debounce, PAYMENT_METHODS, PAYMENT_SHORT, parseMoney, moneyInput,
 } from "/js/ui.js";
 
 const ctx = await initPanel({ active: "agenda" });
@@ -35,7 +35,7 @@ function main({ supabase, shop, tz }) {
   async function fetchRange(key, days) {
     const { from, to } = rangeFor(key, days);
     const pro = $("proFilter").value;
-    let qa = supabase.from("appointments").select("id,starts_at,ends_at,status,client_name,client_phone,service_name,price,source,notes,professional_id,service_id,client_id,cancel_reason")
+    let qa = supabase.from("appointments").select("id,starts_at,ends_at,status,client_name,client_phone,service_name,price,source,notes,professional_id,service_id,client_id,cancel_reason,payment_method,paid_amount")
       .eq("barbershop_id", shop.id).gte("starts_at", from).lt("starts_at", to).order("starts_at");
     let qb = supabase.from("blocked_times").select("id,starts_at,ends_at,reason,professional_id")
       .eq("barbershop_id", shop.id).lt("starts_at", to).gt("ends_at", from).order("starts_at");
@@ -124,12 +124,14 @@ function main({ supabase, shop, tz }) {
           <div class="slot-actions"><button type="button" data-unblock="${b.id}">Desbloquear</button></div></div>`;
       }
       const a = it.a;
+      const paid = a.status === "completed" && a.payment_method ? `<small class="paid">${PAYMENT_SHORT[a.payment_method]} · ${brl(a.paid_amount ?? a.price)}</small>` : "";
       return `<div class="slot ${a.status}"><div class="slot-time">${fmtTime(a.starts_at, tz)}</div><div class="slot-main"><div><b>${esc(a.client_name || "Cliente")}</b>
-        <small>${esc(a.service_name || "")} • até ${fmtTime(a.ends_at, tz)}</small><small class="pro">${esc(proName(a.professional_id))}${a.source !== "panel" ? " · via " + SOURCE[a.source] : ""}</small></div>
+        <small>${esc(a.service_name || "")} • até ${fmtTime(a.ends_at, tz)}</small><small class="pro">${esc(proName(a.professional_id))}${a.source !== "panel" ? " · via " + SOURCE[a.source] : ""}</small>${paid}</div>
         <span class="status-pill ${a.status}">${STATUS[a.status]}</span></div>
-        <div class="slot-actions"><button type="button" data-open="${a.id}">Gerenciar</button>${a.client_phone ? `<button type="button" class="whatsapp" data-msg="${a.id}">Avisar cliente</button>` : ""}</div></div>`;
+        <div class="slot-actions">${canComplete(a) ? `<button type="button" class="complete" data-complete="${a.id}">✓ Concluir atendimento</button>` : ""}<button type="button" class="manage" data-open="${a.id}">Gerenciar</button>${a.client_phone ? `<button type="button" class="whatsapp" data-msg="${a.id}">Avisar cliente</button>` : ""}</div></div>`;
     }).join("");
     box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => details(b.dataset.open));
+    box.querySelectorAll("[data-complete]").forEach(b => b.onclick = () => completeFlow(dayData.appts.find(a => a.id === b.dataset.complete)));
     box.querySelectorAll("[data-msg]").forEach(b => b.onclick = () => messages(dayData.appts.find(a => a.id === b.dataset.msg)));
     box.querySelectorAll("[data-unblock]").forEach(b => b.onclick = () => unblock(b.dataset.unblock));
   }
@@ -202,6 +204,7 @@ function main({ supabase, shop, tz }) {
       <div class="ui-detail">
         <span>🕐 ${fmtDateLong(dateKey(a.starts_at, tz))} · ${fmtTime(a.starts_at, tz)}–${fmtTime(a.ends_at, tz)}</span>
         <span>✂️ ${esc(a.service_name || "")} · ${brl(a.price)}</span>
+        ${a.status === "completed" && a.payment_method ? `<span>💳 Pago: ${brl(a.paid_amount ?? a.price)} · ${PAYMENT_SHORT[a.payment_method]}</span>` : ""}
         <span>💈 ${esc(proName(a.professional_id))}</span>
         ${a.client_phone ? `<span>📱 <a href="${waLink(a.client_phone)}" target="_blank" rel="noopener" style="color:#7dd3fc">${fmtPhone(a.client_phone)}</a></span>` : ""}
         <span>Origem: ${SOURCE[a.source]} · Status: <span class="status-pill ${a.status}">${STATUS[a.status]}</span></span>
@@ -218,6 +221,7 @@ function main({ supabase, shop, tz }) {
     m.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
       const act = b.dataset.act;
       if (act === "reschedule") return reschedule(a);
+      if (act === "completed") return completeFlow(a);
       if (act === "msg") return messages(a);
       let reason = null;
       if (act === "cancelled") {
@@ -235,6 +239,43 @@ function main({ supabase, shop, tz }) {
       if (act === "cancelled" && a.client_phone) messages({ ...a, status: "cancelled" }, "cancel");
       render();
     });
+  }
+
+  // ---------------------------------------------------------------- concluir atendimento (valor + forma de pagamento)
+  // Botão direto no card para o que já aconteceu ou acontece hoje; datas futuras seguem pelo "Gerenciar".
+  function canComplete(a) { return a.status === "confirmed" && dateKey(a.starts_at, tz) <= dateKey(new Date(), tz); }
+  function completeFlow(a) {
+    if (!a) return;
+    let method = null;
+    const m = openModal(`${modalHead("Concluir atendimento", a.client_name || "Cliente")}
+      <div class="ui-detail complete-info">
+        <span><small>Cliente</small>${esc(a.client_name || "Cliente")}</span>
+        <span><small>Serviço</small>${esc(a.service_name || "—")}</span>
+        <span><small>Profissional</small>${esc(proName(a.professional_id) || "—")}</span>
+        <span><small>Horário</small>${fmtDateLong(dateKey(a.starts_at, tz))} · ${fmtTime(a.starts_at, tz)}</span>
+      </div>
+      <label class="ui-field">Valor recebido (R$)<input id="cAmount" inputmode="decimal" autocomplete="off" value="${moneyInput(a.price)}" aria-describedby="cAmountHint"><small id="cAmountHint">Preço do serviço: ${brl(a.price)}. Ajuste se cobrou outro valor.</small></label>
+      <fieldset class="pay-pick"><legend>Forma de pagamento</legend><div role="radiogroup" aria-label="Forma de pagamento">
+        ${PAYMENT_METHODS.map(([k, label]) => `<button type="button" role="radio" aria-checked="false" data-pay="${k}">${label}</button>`).join("")}
+      </div></fieldset>
+      <div class="ui-actions"><button type="button" class="ui-btn" data-close>Voltar</button><button type="button" class="ui-btn primary" id="cOk" disabled>Confirmar conclusão</button></div>`);
+    const amount = m.querySelector("#cAmount"), ok = m.querySelector("#cOk");
+    const valid = () => { const v = parseMoney(amount.value); ok.disabled = !method || !(v >= 0 && v <= 100000); };
+    m.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => {
+      method = b.dataset.pay;
+      m.querySelectorAll("[data-pay]").forEach(x => x.setAttribute("aria-checked", String(x === b)));
+      valid();
+    });
+    amount.oninput = valid;
+    ok.onclick = e => withBusy(e.target, async () => {
+      const value = parseMoney(amount.value);
+      const { data, error } = await supabase.rpc("complete_appointment", { p_appointment_id: a.id, p_payment_method: method, p_amount: value });
+      if (error) return notifyError(error);
+      closeModal();
+      if (data?.already_completed) toast("Este atendimento já estava concluído. Nada foi lançado de novo.", "info", 4500);
+      else toast(`Atendimento concluído · ${brl(data.paid_amount)} em ${PAYMENT_SHORT[data.payment_method]}.`, "success");
+      render();
+    }, "Concluindo...");
   }
 
   // Seletor de horários usando o MESMO motor do site/chatbot
@@ -385,7 +426,7 @@ function main({ supabase, shop, tz }) {
   // ---------------------------------------------------------------- init
   (async () => {
     try { await loadBase(); } catch (e) { setState($("timeline"), "error", errorMessage(e), () => location.reload()); return; }
-    await render();
+    await (params.get("view") === "week" ? setView("week") : render());
     const deep = params.get("appointment");
     if (deep) { details(deep); history.replaceState(null, "", "/agendamentos/"); }
     watchAppointments(shop.id, () => render());
