@@ -4,6 +4,7 @@
 /* Mobile navigation: close button remains visible and backdrop closes on tap */
 @media(max-width:768px){
  .menu-mobile{z-index:2100;transition:left .3s ease,background .2s ease;line-height:1}
+ .menu-mobile svg{display:block;flex:none;width:20px;height:20px}
  .menu-mobile.is-open{left:190px;background:#1b2a40;border-color:rgba(148,163,184,.25);font-size:30px}
  .sidebar{z-index:2000;width:min(248px,85vw);height:100dvh;overflow-y:auto;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
  .overlay{z-index:1900;touch-action:manipulation}

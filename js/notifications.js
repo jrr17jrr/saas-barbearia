@@ -6,7 +6,8 @@ import { supabase } from "/supabase-client.js";
 import { esc, toast } from "/js/ui.js";
 
 const KIND_ICON = { new_booking: "📅", cancellation: "✖", reschedule: "↻" };
-const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+// mesmo desenho de antes, na grade de 20px com viewBox 1:1 (antes: viewBox 24 encolhido para 21px = traços fora do pixel)
+const BELL = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 7a5 5 0 0 1 10 0c0 5.5 3 7 3 7H2s3-1.5 3-7"/><path d="M8.5 17a1.7 1.7 0 0 0 3 0"/></svg>';
 
 function when(iso, tz) {
   const d = new Date(iso);

@@ -585,6 +585,65 @@ const expiredSession = { ...session, expires_at: Math.floor(Date.now() / 1000) -
 const refreshed = () => ({ ...session, access_token: fakeJwt, refresh_token: 'refresh-2', expires_at: Math.floor(Date.now() / 1000) + 3600 });
 const isRefresh = (path, req) => path === '/auth/v1/token' && req.url().includes('grant_type=refresh_token');
 
+test('mobile/iPhone: ícones do menu e do sino são SVG nítidos (tamanho e posição inteiros, sem filtro/escala) e o badge 9+ continua', async () => {
+  const override = async ({ path, ok }) => path.endsWith('shop_notifications_list') ? (ok({ ...notifData(), unread: 12 }), true) : false;
+  const page = await newPage({ auth: true, mobile: true, override });
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }); // iPhone (DPR 3)
+  await page.goto(`${BASE}/dashboard/`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.querySelector('#notifBadge') && !document.querySelector('#notifBadge').hidden);
+  const icon = sel => page.$eval(sel, btn => {
+    const svg = btn.querySelector(':scope > svg'), b = btn.getBoundingClientRect(), r = svg?.getBoundingClientRect();
+    const cs = el => getComputedStyle(el);
+    const chain = []; for (let e = svg; e && e !== document.body; e = e.parentElement) chain.push(cs(e));
+    return svg && {
+      text: [...btn.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(''),
+      viewBox: svg.getAttribute('viewBox'), w: svg.getAttribute('width'), h: svg.getAttribute('height'),
+      rect: [r.width, r.height], offset: [r.left - b.left, r.top - b.top], btnPos: [b.left, b.top], btn: [b.width, b.height],
+      center: [r.left + r.width / 2 - (b.left + b.width / 2), r.top + r.height / 2 - (b.top + b.height / 2)],
+      stroke: cs(svg).stroke, color: cs(btn).color, fill: cs(svg).fill, cap: cs(svg).strokeLinecap, join: cs(svg).strokeLinejoin,
+      effects: chain.map(c => [c.filter, c.transform, c.opacity, c.backdropFilter]).flat().filter(v => v && v !== 'none' && v !== '1'),
+    };
+  });
+  const check = (name, i, btn) => {
+    assert.ok(i, `${name}: ícone precisa ser <svg> (hoje é texto)`);
+    assert.equal(i.text, '', `${name}: sem caractere/emoji junto do ícone`);
+    assert.equal(i.viewBox, `0 0 ${i.w} ${i.h}`, `${name}: viewBox 1:1 com o tamanho (sem escala fracionada)`);
+    assert.ok(Number.isInteger(+i.w) && +i.w === +i.h, `${name}: width/height inteiros`);
+    assert.deepEqual(i.rect, [+i.w, +i.h], `${name}: renderizado no tamanho exato`);
+    assert.ok(i.offset.every(Number.isInteger) && i.btnPos.every(Number.isInteger), `${name}: posição em pixel inteiro ${JSON.stringify(i)}`);
+    assert.deepEqual(i.center, [0, 0], `${name}: centralizado no botão`);
+    assert.deepEqual(i.btn, btn, `${name}: tamanho do botão mantido`);
+    assert.equal(i.stroke, i.color, `${name}: stroke = currentColor`);
+    assert.equal(i.fill, 'none'); assert.equal(i.cap, 'round'); assert.equal(i.join, 'round');
+    assert.deepEqual(i.effects, [], `${name}: sem filter/transform/opacity`);
+  };
+  await shot(page, 'iphone-topo-fechado');
+  check('menu', await icon('#menuBtn'), [44, 44]);
+  check('sino', await icon('#notifBell'), [44, 44]);
+  assert.equal(await page.$eval('#notifBadge', e => e.textContent), '9+');
+  assert.deepEqual(await page.$eval('#notifBadge', e => { const r = e.getBoundingClientRect(), b = e.parentElement.getBoundingClientRect(); return [r.right - b.right, r.top - b.top, getComputedStyle(e).backgroundColor]; }), [4, -4, 'rgb(239, 68, 68)'], 'badge vermelho no mesmo lugar (CSS inalterado: right/top -5px a partir da borda interna)');
+  // menu aberto: o mesmo botão vira "fechar", também em SVG nítido; fechar volta ao hambúrguer
+  await page.click('#menuBtn');
+  await page.waitForFunction(() => document.querySelector('.sidebar.active'));
+  await new Promise(r => setTimeout(r, 400)); // fim da transição de posição
+  await shot(page, 'iphone-topo-menu-aberto');
+  check('menu aberto', await icon('#menuBtn'), [44, 44]);
+  assert.equal(await page.$eval('#menuBtn', e => e.getAttribute('aria-label')), 'Fechar menu');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('#menuBtn', e => e.getAttribute('aria-label')), 'Abrir menu');
+  await new Promise(r => setTimeout(r, 400)); // botão volta deslizando para a esquerda
+  check('menu fechado de novo', await icon('#menuBtn'), [44, 44]);
+  // sino continua abrindo a central
+  await page.click('#notifBell');
+  await page.waitForSelector('#notifPanel:not([hidden])');
+  // desktop: sino de 40px também alinhado em pixel inteiro
+  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 }); // sair do modo mobile recarrega a página
+  await page.waitForSelector('#notifBell svg');
+  check('sino desktop', await icon('#notifBell'), [40, 40]);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('sessão: token vencido + SEM REDE ao abrir o app não desloga; reconecta sozinho quando a rede volta', async () => {
   let online = false;
   const page = await newPage({ auth: true, storedSession: expiredSession, override: async ({ req, path, ok }) => {

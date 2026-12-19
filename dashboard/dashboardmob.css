@@ -36,11 +36,7 @@
 }
 
 
-.menu-mobile:hover{
-
-    transform:scale(1.08);
-
-}
+/* sem scale no :hover: no iPhone o :hover fica preso depois do toque e o ícone do menu ampliado 1.08× ficava embaçado */
 
 
 

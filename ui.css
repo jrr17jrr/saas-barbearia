@@ -93,7 +93,7 @@ body.is-demo .content:before{content:"Barbearia em modo DEMO";display:block;alig
 /* Central de notificações (sino) */
 .notif-panel[hidden],.notif-backdrop[hidden],.notif-badge[hidden]{display:none!important}
 .notif-bell{position:fixed;top:18px;right:18px;z-index:2050;width:44px;height:44px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#111d30;color:#e2e8f0;cursor:pointer;padding:0}
-.notif-bell svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.notif-bell svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .notif-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ef4444;color:#fff;font:700 11px/20px Poppins,sans-serif;text-align:center;box-shadow:0 0 0 2px #0b1220}
 .notif-backdrop{position:fixed;inset:0;z-index:2060;background:rgba(0,0,0,.45)}
 .notif-panel{position:fixed;z-index:2070;top:70px;right:18px;width:min(400px,calc(100vw - 20px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:#111c30;border:1px solid #273449;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;font-family:Poppins,sans-serif;color:#f8fafc}
